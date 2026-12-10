@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import { isValidUuid, sanitizeText } from "@/lib/security/validate";
 
 export interface CategoryActionState {
   error?: string;
@@ -19,9 +20,9 @@ export async function createCategoryAction(
     return { error: "Hanya admin aktif yang dapat menambah kategori." };
   }
 
-  const name = String(formData.get("name") ?? "").trim();
-  if (!name) {
-    return { error: "Nama kategori wajib diisi." };
+  const name = sanitizeText(formData.get("name"), 80);
+  if (name.length < 2) {
+    return { error: "Nama kategori minimal 2 karakter." };
   }
 
   const supabase = createAdminClient() ?? (await createClient());
@@ -50,11 +51,11 @@ export async function updateCategoryAction(
   }
 
   const categoryId = String(formData.get("category_id") ?? "").trim();
-  const oldName = String(formData.get("old_name") ?? "").trim();
-  const name = String(formData.get("name") ?? "").trim();
+  const oldName = sanitizeText(formData.get("old_name"), 80);
+  const name = sanitizeText(formData.get("name"), 80);
 
-  if (!categoryId || !name) {
-    return { error: "Nama kategori wajib diisi." };
+  if (!isValidUuid(categoryId) || name.length < 2) {
+    return { error: "Nama kategori minimal 2 karakter." };
   }
 
   const supabase = createAdminClient() ?? (await createClient());
@@ -91,7 +92,7 @@ export async function deleteCategoryAction(formData: FormData) {
   }
 
   const categoryId = String(formData.get("category_id") ?? "").trim();
-  if (!categoryId) return;
+  if (!isValidUuid(categoryId)) return;
 
   const supabase = createAdminClient() ?? (await createClient());
   if (!supabase) return;

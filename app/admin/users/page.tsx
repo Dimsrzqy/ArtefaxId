@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import { deleteUserAction } from "@/app/actions/users";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StatePanel } from "@/components/ui/state-panel";
 import { Pagination, paginateList } from "@/components/ui/pagination";
+import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
 import { AdminPageHero } from "@/components/admin/page-hero";
 import { TableToolbar } from "@/components/admin/table-toolbar";
 import { EditUserModal } from "@/components/admin/edit-user-modal";
@@ -131,7 +133,7 @@ export default async function AdminUsersPage({
           </div>
         ) : (
           <>
-            <div className="hidden grid-cols-[1.5fr_1fr_120px_96px] gap-4 border-b border-border bg-surface-muted/80 px-5 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted lg:grid">
+            <div className="hidden grid-cols-[1.5fr_1fr_120px_116px] gap-4 border-b border-border bg-surface-muted/80 px-5 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-ink-muted lg:grid">
               <span>Nama &amp; WhatsApp</span>
               <span>Status Saat Ini</span>
               <span>Role</span>
@@ -157,7 +159,7 @@ export default async function AdminUsersPage({
                 return (
                   <li
                     key={row.id}
-                    className="grid grid-cols-1 gap-3 px-5 py-4 transition-colors duration-150 hover:bg-surface-muted/40 lg:grid-cols-[1.5fr_1fr_120px_96px] lg:items-center lg:gap-4"
+                    className="grid grid-cols-1 gap-3 px-5 py-4 transition-colors duration-150 hover:bg-surface-muted/40 lg:grid-cols-[1.5fr_1fr_120px_116px] lg:items-center lg:gap-4"
                   >
                     <div className="flex items-center gap-3">
                       <span
@@ -193,8 +195,26 @@ export default async function AdminUsersPage({
                       </StatusBadge>
                     </div>
 
-                    <div className="flex items-center justify-start lg:justify-end">
+                    <div className="flex items-center justify-start gap-2 lg:justify-end">
                       <EditUserModal user={row} disabled={isSelf} />
+                      <ConfirmActionButton
+                        action={deleteUserAction}
+                        hiddenFields={{ user_id: row.id }}
+                        disabled={isSelf}
+                        title="Hapus Akun User?"
+                        description={`Akun "${row.full_name}" akan dihapus permanen dari User, Karyawan, dan Authentication.`}
+                        confirmLabel="Ya, Hapus"
+                        tone="danger"
+                        triggerAriaLabel={`Hapus user ${row.full_name}`}
+                        triggerTitle={isSelf ? "Akun sendiri dikunci" : "Hapus"}
+                        triggerClassName="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink transition-colors duration-150 hover:bg-danger-bg/60 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                        </svg>
+                      </ConfirmActionButton>
                     </div>
                   </li>
                 );
