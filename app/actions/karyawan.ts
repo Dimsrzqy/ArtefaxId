@@ -4,6 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession, type AccountStatus } from "@/lib/supabase/auth";
+import {
+  isValidUuid,
+  isValidWhatsapp,
+  normalizeSafeWhatsapp,
+  sanitizeText,
+} from "@/lib/security/validate";
 
 export async function updateEmployeeStatusAction(formData: FormData) {
   const { profile } = await getCurrentSession();
@@ -39,12 +45,6 @@ export interface EmployeeEditState {
   success?: string;
 }
 
-function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, "");
-  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
-  return digits;
-}
-
 export async function updateEmployeeAction(
   _prevState: EmployeeEditState,
   formData: FormData
@@ -55,17 +55,15 @@ export async function updateEmployeeAction(
   }
 
   const targetId = String(formData.get("employee_id") ?? "").trim();
-  const fullName = String(formData.get("full_name") ?? "").trim();
-  const whatsappNumber = normalizeWhatsappNumber(
-    String(formData.get("whatsapp_number") ?? "").trim()
-  );
+  const fullName = sanitizeText(formData.get("full_name"), 120);
+  const whatsappNumber = normalizeSafeWhatsapp(formData.get("whatsapp_number"));
   const status = String(formData.get("status") ?? "") as AccountStatus;
 
-  if (!targetId || !fullName) {
-    return { error: "Nama karyawan wajib diisi." };
+  if (!isValidUuid(targetId) || fullName.length < 2) {
+    return { error: "Nama karyawan minimal 2 karakter." };
   }
-  if (whatsappNumber.length < 10) {
-    return { error: "Nomor WhatsApp minimal 10 digit." };
+  if (!isValidWhatsapp(whatsappNumber)) {
+    return { error: "Nomor WhatsApp harus angka valid (10–17 digit)." };
   }
   if (status !== "menunggu" && status !== "aktif" && status !== "nonaktif") {
     return { error: "Status akun tidak valid." };

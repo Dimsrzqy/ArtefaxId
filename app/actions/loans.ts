@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import { isValidUuid, sanitizeText } from "@/lib/security/validate";
 
 export interface LoanActionState {
   error?: string;
@@ -24,8 +25,14 @@ export async function createLoanAction(
   const qty = Number(formData.get("qty") ?? "0");
   const requestedEmployeeId = String(formData.get("employee_id") ?? "").trim();
 
-  if (!itemId || !Number.isFinite(qty) || qty < 1) {
-    return { error: "Pilih barang dan masukkan jumlah minimal 1." };
+  if (!isValidUuid(itemId) || !Number.isFinite(qty) || qty < 1 || qty > 10000) {
+    return { error: "Pilih barang dan masukkan jumlah yang valid (minimal 1)." };
+  }
+  if (eventId && !isValidUuid(eventId)) {
+    return { error: "ID event tidak valid." };
+  }
+  if (requestedEmployeeId && !isValidUuid(requestedEmployeeId)) {
+    return { error: "ID karyawan tidak valid." };
   }
 
   const isAdmin = profile.role === "admin";
@@ -89,9 +96,9 @@ export async function returnLoanAction(formData: FormData) {
   const itemId = String(formData.get("item_id") ?? "").trim();
   const eventId = String(formData.get("event_id") ?? "").trim();
   const condition = String(formData.get("return_condition") ?? "baik").trim();
-  const notes = String(formData.get("return_notes") ?? "").trim();
+  const notes = sanitizeText(formData.get("return_notes"), 500);
 
-  if (!loanId || (condition !== "baik" && condition !== "rusak")) {
+  if (!isValidUuid(loanId) || (condition !== "baik" && condition !== "rusak")) {
     return;
   }
 

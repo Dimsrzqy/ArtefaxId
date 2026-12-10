@@ -4,6 +4,13 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import {
+  escapeIlikePattern,
+  isSafeHttpsUrl,
+  isValidUuid,
+  normalizeSafeWhatsapp,
+  sanitizeText,
+} from "@/lib/security/validate";
 
 export interface EventActionState {
   error?: string;
@@ -20,15 +27,6 @@ function toWibIso(localDateTime: string): string | null {
   return parsed.toISOString();
 }
 
-function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("0")) {
-    return `62${digits.slice(1)}`;
-  }
-  return digits;
-}
-
 function parseRupiahNumber(raw: string): number {
   const digits = raw.replace(/[^0-9]/g, "");
   return digits ? Number(digits) : 0;
@@ -43,22 +41,20 @@ export async function createEventAction(
     return { error: "Hanya admin aktif yang dapat menambahkan event." };
   }
 
-  const title = String(formData.get("title") ?? "").trim();
-  const locationName = String(formData.get("location_name") ?? "").trim();
-  const sharelocUrl = String(formData.get("shareloc_url") ?? "").trim();
+  const title = sanitizeText(formData.get("title"), 150);
+  const locationName = sanitizeText(formData.get("location_name"), 200);
+  const sharelocUrl = sanitizeText(formData.get("shareloc_url"), 500);
   const startsAtRaw = String(formData.get("starts_at") ?? "");
   const endsAtRaw = String(formData.get("ends_at") ?? "");
-  const clientName = String(formData.get("client_name") ?? "").trim();
-  const clientWhatsapp = normalizeWhatsappNumber(
-    String(formData.get("client_whatsapp") ?? "").trim()
-  );
-  const picEmployeeId = String(formData.get("pic_employee_id") ?? "").trim();
-  const notes = String(formData.get("notes") ?? "").trim();
+  const clientName = sanitizeText(formData.get("client_name"), 120);
+  const clientWhatsapp = normalizeSafeWhatsapp(formData.get("client_whatsapp"));
+  const picEmployeeId = sanitizeText(formData.get("pic_employee_id"), 64);
+  const notes = sanitizeText(formData.get("notes"), 1000);
   const initialIncome = parseRupiahNumber(
     String(formData.get("initial_income") ?? "")
   );
   const initialIncomeNote =
-    String(formData.get("initial_income_note") ?? "").trim() ||
+    sanitizeText(formData.get("initial_income_note"), 200) ||
     `Pembayaran awal event ${title}`;
 
   if (!title || !locationName || !startsAtRaw || !endsAtRaw) {
@@ -67,8 +63,12 @@ export async function createEventAction(
     };
   }
 
-  if (sharelocUrl && !/^https:\/\//i.test(sharelocUrl)) {
-    return { error: "Link sharelok harus diawali dengan https://" };
+  if (sharelocUrl && !isSafeHttpsUrl(sharelocUrl)) {
+    return { error: "Link sharelok harus berupa URL https:// yang valid." };
+  }
+
+  if (picEmployeeId && !isValidUuid(picEmployeeId)) {
+    return { error: "ID PIC karyawan tidak valid." };
   }
 
   const startsAt = toWibIso(startsAtRaw);
@@ -91,7 +91,7 @@ export async function createEventAction(
     const { data: existingClient } = await supabase
       .from("clients")
       .select("id")
-      .ilike("name", clientName)
+      .ilike("name", escapeIlikePattern(clientName))
       .limit(1)
       .maybeSingle<{ id: string }>();
 
@@ -141,7 +141,7 @@ export async function createEventAction(
     formData
       .getAll("employee_ids")
       .map((v) => String(v).trim())
-      .filter(Boolean)
+      .filter((id) => isValidUuid(id))
   );
   if (picEmployeeId) {
     employeeIdSet.add(picEmployeeId);
@@ -214,7 +214,7 @@ export async function deleteEventAction(formData: FormData) {
   }
 
   const eventId = String(formData.get("event_id") ?? "").trim();
-  if (!eventId) return;
+  if (!isValidUuid(eventId)) return;
 
   const supabase = createAdminClient() ?? (await createClient());
   if (!supabase) return;
@@ -237,22 +237,28 @@ export async function updateEventAction(
   }
 
   const eventId = String(formData.get("event_id") ?? "").trim();
-  const title = String(formData.get("title") ?? "").trim();
-  const locationName = String(formData.get("location_name") ?? "").trim();
-  const sharelocUrl = String(formData.get("shareloc_url") ?? "").trim();
+  const title = sanitizeText(formData.get("title"), 150);
+  const locationName = sanitizeText(formData.get("location_name"), 200);
+  const sharelocUrl = sanitizeText(formData.get("shareloc_url"), 500);
   const startsAtRaw = String(formData.get("starts_at") ?? "");
   const endsAtRaw = String(formData.get("ends_at") ?? "");
   const status = String(formData.get("status") ?? "terjadwal").trim();
-  const notes = String(formData.get("notes") ?? "").trim();
+  const notes = sanitizeText(formData.get("notes"), 1000);
 
-  if (!eventId || !title || !locationName || !startsAtRaw || !endsAtRaw) {
+  if (
+    !isValidUuid(eventId) ||
+    !title ||
+    !locationName ||
+    !startsAtRaw ||
+    !endsAtRaw
+  ) {
     return {
       error: "Judul event, lokasi, waktu mulai, dan waktu selesai wajib diisi.",
     };
   }
 
-  if (sharelocUrl && !/^https:\/\//i.test(sharelocUrl)) {
-    return { error: "Link sharelok harus diawali dengan https://" };
+  if (sharelocUrl && !isSafeHttpsUrl(sharelocUrl)) {
+    return { error: "Link sharelok harus berupa URL https:// yang valid." };
   }
 
   const startsAt = toWibIso(startsAtRaw);

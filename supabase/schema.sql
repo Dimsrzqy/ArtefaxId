@@ -534,13 +534,50 @@ create policy "notifications_admin_only"
   with check (public.is_active_admin());
 
 -- -----------------------------------------------------------------------------
--- 8. HAK AKSES SCHEMA & TABEL (RLS tetap membatasi baris per role)
+-- 8. HAK AKSES SCHEMA & TABEL (Prinsip Least Privilege + RLS aktif)
 -- -----------------------------------------------------------------------------
-grant usage on schema public to anon, authenticated, service_role;
-grant all on all tables in schema public to anon, authenticated, service_role;
-grant all on all sequences in schema public to anon, authenticated, service_role;
-grant execute on all functions in schema public to anon, authenticated, service_role;
+grant usage on schema public to authenticated, service_role;
+revoke all on all tables in schema public from anon;
+revoke truncate, references, trigger on all tables in schema public from authenticated;
 
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+
+alter default privileges in schema public revoke all on tables from anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to authenticated;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant execute on functions to authenticated, service_role;
+
+-- -----------------------------------------------------------------------------
+-- 9. VALIDASI INTEGRITAS & KEAMANAN TINGKAT DATABASE (CHECK CONSTRAINTS)
+-- -----------------------------------------------------------------------------
+do $$ begin
+  alter table public.profiles
+    add constraint profiles_wa_format_chk
+    check (whatsapp_number ~ '^62[0-9]{8,15}$' or whatsapp_number = '62');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.profiles
+    add constraint profiles_name_len_chk
+    check (length(trim(full_name)) between 2 and 120);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.events
+    add constraint events_time_order_chk
+    check (ends_at >= starts_at);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.items
+    add constraint items_code_format_chk
+    check (code ~ '^[A-Z0-9._-]{2,32}$');
+exception when duplicate_object then null; end $$;

@@ -2,10 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export interface AuthActionState {
   error?: string;
+  emailError?: string;
+  passwordError?: string;
+  clearField?: "email" | "password";
+  attemptId?: number;
   success?: string;
 }
 
@@ -31,14 +36,35 @@ export async function loginAction(
 
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const attemptId = Date.now();
 
-  if (!email || !password) {
-    return { error: "Email dan password wajib diisi." };
+  if (!email && !password) {
+    return {
+      emailError: "Email wajib diisi.",
+      passwordError: "Password wajib diisi.",
+      attemptId,
+    };
+  }
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return {
+      emailError: "Email Anda salah atau format tidak valid.",
+      clearField: "email",
+      attemptId,
+    };
+  }
+
+  if (!password) {
+    return {
+      passwordError: "Password wajib diisi.",
+      clearField: "password",
+      attemptId,
+    };
   }
 
   const supabase = await createClient();
   if (!supabase) {
-    return { error: "Koneksi Supabase tidak tersedia." };
+    return { error: "Koneksi Supabase tidak tersedia.", attemptId };
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -47,7 +73,36 @@ export async function loginAction(
   });
 
   if (error || !data.user) {
-    return { error: "Email atau password tidak sesuai." };
+    const adminSupabase = createAdminClient();
+    if (adminSupabase) {
+      const { data: usersData } = await adminSupabase.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      const emailExists = (usersData?.users ?? []).some(
+        (u) => u.email?.toLowerCase() === email.toLowerCase()
+      );
+
+      if (!emailExists) {
+        return {
+          emailError: "Email Anda salah atau belum terdaftar.",
+          clearField: "email",
+          attemptId,
+        };
+      }
+
+      return {
+        passwordError: "Password Anda salah. Silakan masukkan ulang password.",
+        clearField: "password",
+        attemptId,
+      };
+    }
+
+    return {
+      error: "Email atau password tidak sesuai.",
+      clearField: "password",
+      attemptId,
+    };
   }
 
   if (process.env.DEV_FORCE_ADMIN === "true") {

@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import {
+  isSafeItemCode,
+  isValidUuid,
+  sanitizeText,
+} from "@/lib/security/validate";
 
 export interface ItemActionState {
   error?: string;
@@ -19,14 +24,20 @@ export async function createItemAction(
     return { error: "Hanya admin aktif yang dapat menambahkan barang." };
   }
 
-  const code = String(formData.get("code") ?? "").trim().toUpperCase();
-  const name = String(formData.get("name") ?? "").trim();
-  const category = String(formData.get("category") ?? "").trim();
+  const code = sanitizeText(formData.get("code"), 32).toUpperCase();
+  const name = sanitizeText(formData.get("name"), 120);
+  const category = sanitizeText(formData.get("category"), 80);
   const totalQty = Number(formData.get("total_qty") ?? "0");
   const condition = String(formData.get("condition") ?? "baik").trim();
 
   if (!code || !name || !category) {
     return { error: "Kode, nama barang, dan kategori wajib diisi." };
+  }
+  if (!isSafeItemCode(code)) {
+    return {
+      error:
+        "Kode barang hanya boleh huruf, angka, titik, strip (-), atau underscore (_) sepanjang 2–32 karakter.",
+    };
   }
   if (!Number.isFinite(totalQty) || totalQty < 0) {
     return { error: "Jumlah stok tidak valid." };
@@ -70,13 +81,13 @@ export async function updateItemAction(
   }
 
   const itemId = String(formData.get("item_id") ?? "").trim();
-  const name = String(formData.get("name") ?? "").trim();
-  const category = String(formData.get("category") ?? "").trim();
+  const name = sanitizeText(formData.get("name"), 120);
+  const category = sanitizeText(formData.get("category"), 80);
   const condition = String(formData.get("condition") ?? "baik").trim();
   const addStock = Number(formData.get("add_stock") ?? "0");
-  const stockNotes = String(formData.get("stock_notes") ?? "").trim();
+  const stockNotes = sanitizeText(formData.get("stock_notes"), 300);
 
-  if (!itemId || !name || !category) {
+  if (!isValidUuid(itemId) || !name || !category) {
     return { error: "Nama barang dan kategori wajib diisi." };
   }
   if (condition !== "baik" && condition !== "rusak") {
@@ -143,7 +154,7 @@ export async function deleteItemAction(formData: FormData) {
   }
 
   const itemId = String(formData.get("item_id") ?? "").trim();
-  if (!itemId) return;
+  if (!isValidUuid(itemId)) return;
 
   const supabase = createAdminClient() ?? (await createClient());
   if (!supabase) return;

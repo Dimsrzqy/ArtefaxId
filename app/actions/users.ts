@@ -4,6 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  isValidUuid,
+  isValidWhatsapp,
+  normalizeSafeWhatsapp,
+  sanitizeText,
+} from "@/lib/security/validate";
+import {
   getCurrentSession,
   type AccountStatus,
   type UserRole,
@@ -56,14 +62,6 @@ export interface ProfileActionState {
   success?: string;
 }
 
-function normalizeWhatsappNumber(raw: string): string {
-  const digits = raw.replace(/[^0-9]/g, "");
-  if (digits.startsWith("0")) {
-    return `62${digits.slice(1)}`;
-  }
-  return digits;
-}
-
 export async function updateOwnProfileAction(
   _prevState: ProfileActionState,
   formData: FormData
@@ -73,16 +71,15 @@ export async function updateOwnProfileAction(
     return { error: "Sesi tidak valid." };
   }
 
-  const fullName = String(formData.get("full_name") ?? "").trim();
-  const whatsappRaw = String(formData.get("whatsapp_number") ?? "").trim();
+  const fullName = sanitizeText(formData.get("full_name"), 120);
+  const whatsappNumber = normalizeSafeWhatsapp(formData.get("whatsapp_number"));
 
-  if (!fullName) {
-    return { error: "Nama lengkap wajib diisi." };
+  if (fullName.length < 2) {
+    return { error: "Nama lengkap minimal 2 karakter." };
   }
 
-  const whatsappNumber = normalizeWhatsappNumber(whatsappRaw);
-  if (whatsappNumber.length < 10) {
-    return { error: "Nomor WhatsApp minimal 10 digit." };
+  if (!isValidWhatsapp(whatsappNumber)) {
+    return { error: "Nomor WhatsApp harus angka valid (10–17 digit)." };
   }
 
   const supabase = createAdminClient() ?? (await createClient());
@@ -119,18 +116,16 @@ export async function updateUserModalAction(
   }
 
   const targetId = String(formData.get("user_id") ?? "").trim();
-  const fullName = String(formData.get("full_name") ?? "").trim();
-  const whatsappNumber = normalizeWhatsappNumber(
-    String(formData.get("whatsapp_number") ?? "").trim()
-  );
+  const fullName = sanitizeText(formData.get("full_name"), 120);
+  const whatsappNumber = normalizeSafeWhatsapp(formData.get("whatsapp_number"));
   const nextRole = String(formData.get("role") ?? "") as UserRole;
   const nextStatus = String(formData.get("status") ?? "") as AccountStatus;
 
-  if (!targetId || !fullName) {
-    return { error: "Nama lengkap wajib diisi." };
+  if (!isValidUuid(targetId) || fullName.length < 2) {
+    return { error: "Data user tidak valid atau nama minimal 2 karakter." };
   }
-  if (whatsappNumber.length < 10) {
-    return { error: "Nomor WhatsApp minimal 10 digit." };
+  if (!isValidWhatsapp(whatsappNumber)) {
+    return { error: "Nomor WhatsApp harus angka valid (10–17 digit)." };
   }
   if (
     (nextRole !== "admin" && nextRole !== "karyawan") ||
@@ -164,4 +159,31 @@ export async function updateUserModalAction(
   revalidatePath("/admin/users");
   revalidatePath("/admin/karyawan");
   return { success: "Data user berhasil diperbarui." };
+}
+
+export async function deleteUserAction(formData: FormData) {
+  const { user, profile } = await getCurrentSession();
+  if (!user || !profile || profile.role !== "admin" || profile.status !== "aktif") {
+    return;
+  }
+
+  const targetId = String(formData.get("user_id") ?? "").trim();
+  if (!isValidUuid(targetId) || targetId === user.id) {
+    return;
+  }
+
+  const adminSupabase = createAdminClient();
+  if (!adminSupabase) return;
+
+  // Hapus akun dari Supabase Auth (otomatis menghapus baris di public.profiles lewat ON DELETE CASCADE)
+  const { error } = await adminSupabase.auth.admin.deleteUser(targetId);
+
+  if (error) {
+    // Fallback jika user sudah tidak ada di auth.users tetapi masih tersisa di profiles
+    await adminSupabase.from("profiles").delete().eq("id", targetId);
+  }
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/users");
+  revalidatePath("/admin/karyawan");
 }
