@@ -68,12 +68,12 @@ Semua kebutuhan di bawah wajib ada di versi 1, kecuali yang ditandai (usulan).
 | F-01a | Pendaftaran karyawan | Karyawan mendaftar sendiri dengan mengisi nama, email, password, dan nomor WA (wajib). Role otomatis diset sebagai karyawan. Akun baru berstatus menunggu dan wajib disetujui admin sebelum aktif. |
 | F-02 | Kelola karyawan | Admin menyetujui/mengaktifkan pendaftar baru, mengubah data/nomor WA, dan menonaktifkan akun karyawan. Nomor WA wajib diisi. |
 | F-02a | Kelola user & role | Admin dapat melihat seluruh akun pengguna dan mengubah role (`admin` atau `karyawan`) serta status akun, dengan proteksi agar admin tidak menurunkan role akunnya sendiri. |
-| F-03 | Kelola event | Admin mengisi judul, nama & nomor WA klien, tempat, waktu mulai dan selesai (WIB), link sharelok, **PIC Barang**, penugasan kru, pembayaran/DP awal, dan catatan. Event dapat diubah lewat popup edit, dikelola detailnya (tab Jadwal & Tim, Barang Dibawa, Keuangan Event), atau dihapus dengan popup konfirmasi. |
+| F-03 | Kelola event | Admin menginput event terlebih dahulu: judul, nama & nomor WA klien, tempat, waktu mulai dan selesai (WIB, selesai harus lebih akhir dari mulai), link sharelok, pembayaran/DP awal, dan catatan. Event dapat diubah lewat popup edit (termasuk validasi bentrok jadwal kru yang sudah ditugaskan), dikelola detailnya (tab Jadwal & Tim, Barang Dibawa, Keuangan Event), atau dihapus dengan popup konfirmasi. |
 | F-04 | Link sharelok | Hanya menerima link https. Tombol Buka Lokasi membuka peta. |
-| F-05 | Penugasan | Admin memilih satu atau lebih karyawan aktif. Karyawan yang sama tidak bisa ditambahkan dua kali. |
-| F-06 | Peringatan bentrok (usulan) | Admin diperingatkan jika karyawan sudah punya event di jam yang sama. |
+| F-05 | Penugasan & daftar alat | Melalui menu **Penugasan** (atau tab Jadwal & Tim / Barang Dibawa di detail event), admin memilih event, menugaskan satu atau banyak karyawan aktif sekaligus (peran **Kru** dan maksimal **1 PIC Barang**), serta melist alat yang akan dibawa baik dari **Inventori** maupun **Barang Luar Inventori** beserta keterangan tambahan (mis. `Kamera NX200` dengan keterangan `Swara`, tanpa label pinjam/sewa). |
+| F-06 | Validasi bentrok jadwal & selesai otomatis | Karyawan yang sudah memiliki penugasan pada hari dan jam yang beririsan (overlap) di event aktif lain **tidak dapat ditambahkan** dan ditandai bentrok. Karyawan tetap bisa ditugaskan ke lebih dari satu event di hari yang sama asalkan rentang jam mulai dan selesai berbeda (tidak beririsan). Jika waktu selesai event (`ends_at`) sudah lewat, status event otomatis berubah menjadi `selesai` dan seluruh kru otomatis bebas untuk ditugaskan kembali. |
 | F-07 | Job Saya | Karyawan melihat event miliknya, urut dari yang terdekat, beserta tempat, jam, rekan tim, dan sharelok. |
-| F-08 | Tambah barang | Admin mengisi kode, nama, kategori, jumlah, dan kondisi, lalu barang langsung masuk inventori. Stok tersedia dihitung otomatis. |
+| F-08 | Tambah barang | Admin memilih kategori, mengisi nama, jumlah, dan kondisi, sementara **kode barang dibuat otomatis** mengikuti kategori yang dipilih (mis. `Kamera` -> `KAM-001`, `Audio` -> `AUD-001`, termasuk kategori baru yang ditambahkan kemudian). Stok tersedia dihitung otomatis. |
 | F-08a | Tambah stok | Pada barang yang sudah ada, admin membuka popup Edit/Tambah Stok dan mengisi jumlah tambahan. Total dan stok tersedia bertambah, dan penambahan tercatat di riwayat stok (siapa, kapan, berapa). |
 | F-08b | Kelola kategori barang | Admin menambah, mengubah, dan menghapus kategori barang melalui menu **Kategori**; perubahan nama kategori otomatis menyinkronkan data barang terkait. |
 | F-09 | Catat barang dibawa | Karyawan yang ditunjuk sebagai **PIC Barang** pada sebuah event (atau Admin) mencatat barang yang dibawa beserta jumlah dan event terkait. Karyawan non-PIC pada event tersebut hanya melihat daftar barang yang dibawa secara read-only. |
@@ -137,7 +137,8 @@ Usulan untuk versi 1 adalah Fonnte dengan nomor khusus kantor. Nomor admin juga 
 | Publik | Login | Email, password, dan tautan ke halaman daftar |
 | Publik | Daftar Karyawan | Form pendaftaran mandiri (nama, email, password, nomor WA) |
 | Admin | Dashboard | Banner sambutan, 4 kartu KPI (Total Event, Karyawan, Barang Dibawa & Rusak, Keuntungan), grafik arus kas, event terdekat, pendaftar menunggu, barang rusak |
-| Admin | Event | Daftar event (pagination 15), popup tambah/edit, hapus dengan konfirmasi, serta halaman detail event 3 tab (Jadwal & Tim/PIC, Barang Dibawa, Keuangan Event) |
+| Admin | Event | Daftar event (pagination 15), popup tambah/edit event (fokus data event), hapus dengan konfirmasi, serta halaman detail event 3 tab (Jadwal & Tim/PIC, Barang Dibawa, Keuangan Event) |
+| Admin | Penugasan | Daftar event beserta tim karyawan yang ditugaskan di dalamnya (pagination 15, filter status & pencarian), tombol WA yang langsung mengarahkan ke WhatsApp dengan pesan siap kirim berisi detail acara, lokasi, dan daftar karyawan (admin tinggal pilih grup), tombol Show membuka popup detail acara & tim (termasuk hapus per karyawan), serta popup Tambah Penugasan banyak karyawan sekaligus dengan 1 PIC Barang |
 | Admin | Inventori | Daftar barang dengan stok tersedia, popup Tambah Barang, popup Edit & Tambah Stok, hapus dengan konfirmasi |
 | Admin | Kategori | Daftar kategori barang inventori (tambah, edit sinkron otomatis, hapus) |
 | Admin | Peminjaman | Pantauan barang yang sedang dibawa, form bawa (opsional), riwayat |
@@ -169,6 +170,7 @@ Usulan untuk versi 1 adalah Fonnte dengan nomor khusus kantor. Nomor admin juga 
 | invoice_lines | invoice, deskripsi, jumlah, satuan, harga satuan |
 | payments | invoice, tanggal, jumlah, metode, catatan |
 | event_assignments | event, karyawan, tugas |
+| event_external_items | event, nama barang luar inventori, jumlah, keterangan tambahan |
 | notifications | penugasan, nomor tujuan, isi, status, error, waktu kirim |
 
 ## Kebutuhan non-fungsional

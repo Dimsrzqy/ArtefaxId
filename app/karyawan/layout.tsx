@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/supabase/auth";
+import { createClient } from "@/lib/supabase/server";
 import { KaryawanShell } from "@/components/layout/karyawan-shell";
 
 async function KaryawanGuard({ children }: { children: ReactNode }) {
@@ -18,7 +19,27 @@ async function KaryawanGuard({ children }: { children: ReactNode }) {
     redirect("/admin");
   }
 
-  return <KaryawanShell userName={profile.full_name}>{children}</KaryawanShell>;
+  const supabase = await createClient();
+  let activeLoansCount = 0;
+  if (supabase) {
+    const { count } = await supabase
+      .from("loans")
+      .select("id", { count: "exact", head: true })
+      .eq("employee_id", user.id)
+      .is("returned_at", null);
+    activeLoansCount = count ?? 0;
+  }
+
+  return (
+    <KaryawanShell
+      userName={profile.full_name}
+      userEmail={user.email ?? ""}
+      userWhatsapp={profile.whatsapp_number}
+      activeLoansCount={activeLoansCount}
+    >
+      {children}
+    </KaryawanShell>
+  );
 }
 
 export default function KaryawanLayout({ children }: { children: ReactNode }) {
@@ -26,7 +47,7 @@ export default function KaryawanLayout({ children }: { children: ReactNode }) {
     <Suspense
       fallback={
         <div className="flex min-h-dvh items-center justify-center bg-bg px-4 text-sm text-ink-muted">
-          Memuat halaman karyawan...
+          Memuat panel karyawan...
         </div>
       }
     >

@@ -201,6 +201,7 @@ export function FinanceChart({
             <select
               id="finance-chart-period"
               value={period}
+              suppressHydrationWarning
               onChange={(e) => setPeriod(e.target.value as PeriodMode)}
               className="h-9 cursor-pointer appearance-none rounded-xl border border-border bg-bg/70 pl-3 pr-8 text-xs font-semibold text-ink transition-colors hover:border-brand/40 focus:border-brand focus:bg-surface"
             >

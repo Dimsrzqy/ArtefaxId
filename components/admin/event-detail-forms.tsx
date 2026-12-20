@@ -11,12 +11,22 @@ import { createLoanAction, type LoanActionState } from "@/app/actions/loans";
 const emptyEventState: EventActionState = {};
 const emptyLoanState: LoanActionState = {};
 
+export interface AssignmentEmployeeOption {
+  id: string;
+  full_name: string;
+  alreadyAssigned?: boolean;
+  conflictLabel?: string | null;
+  sameDayNote?: string | null;
+}
+
 export function AddAssignmentForm({
   eventId,
+  closedReason = null,
   employees,
 }: {
   eventId: string;
-  employees: { id: string; full_name: string }[];
+  closedReason?: string | null;
+  employees: AssignmentEmployeeOption[];
 }) {
   const [state, formAction, isPending] = useActionState(
     addEventAssignmentAction,
@@ -28,16 +38,31 @@ export function AddAssignmentForm({
     if (state.success) formRef.current?.reset();
   }, [state.success]);
 
+  const isClosed = Boolean(closedReason);
+  const selectableCount = employees.filter(
+    (e) => !e.alreadyAssigned && !e.conflictLabel
+  ).length;
+
   return (
     <form
       ref={formRef}
       action={formAction}
+      suppressHydrationWarning
       className="space-y-3 rounded-xl border border-border bg-bg/50 p-4"
     >
-      <input type="hidden" name="event_id" value={eventId} />
+      <input
+        type="hidden"
+        name="event_id"
+        value={eventId}
+        suppressHydrationWarning
+      />
       <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
         Tugaskan Karyawan / PIC
       </p>
+
+      {closedReason && (
+        <p className="text-xs font-medium text-ink-muted">{closedReason}</p>
+      )}
 
       {state.error && (
         <p role="alert" className="text-xs font-medium text-danger-ink">
@@ -55,26 +80,45 @@ export function AddAssignmentForm({
           name="employee_id"
           required
           defaultValue=""
-          className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand"
+          disabled={isClosed}
+          suppressHydrationWarning
+          aria-label="Pilih karyawan aktif"
+          className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand disabled:cursor-not-allowed disabled:opacity-60"
         >
           <option value="" disabled>
             Pilih karyawan aktif...
           </option>
-          {employees.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.full_name}
-            </option>
-          ))}
+          {employees.map((e) => {
+            const disabled = Boolean(e.alreadyAssigned || e.conflictLabel);
+            const suffix = e.alreadyAssigned
+              ? " (Sudah ditugaskan)"
+              : e.conflictLabel
+                ? ` (${e.conflictLabel})`
+                : e.sameDayNote
+                  ? ` (${e.sameDayNote})`
+                  : "";
+            return (
+              <option key={e.id} value={e.id} disabled={disabled}>
+                {e.full_name}
+                {suffix}
+              </option>
+            );
+          })}
         </select>
-        <input
+        <select
           name="duty"
-          type="text"
-          placeholder="Tugas / PIC (mis. PIC Barang, Audio)"
-          className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink placeholder:text-ink-muted/70 focus:border-brand"
-        />
+          defaultValue="Kru"
+          disabled={isClosed}
+          suppressHydrationWarning
+          aria-label="Pilih tugas atau peran"
+          className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <option value="Kru">Kru</option>
+          <option value="PIC Barang">PIC Barang</option>
+        </select>
         <button
           type="submit"
-          disabled={isPending || employees.length === 0}
+          disabled={isPending || isClosed || selectableCount === 0}
           className="min-h-10 cursor-pointer rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isPending ? "Menambah..." : "Tugaskan"}
@@ -107,9 +151,15 @@ export function AddEventLoanForm({
     <form
       ref={formRef}
       action={formAction}
+      suppressHydrationWarning
       className="space-y-3 rounded-xl border border-border bg-bg/50 p-4"
     >
-      <input type="hidden" name="event_id" value={eventId} />
+      <input
+        type="hidden"
+        name="event_id"
+        value={eventId}
+        suppressHydrationWarning
+      />
       <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
         Catat Barang Dibawa ke Event
       </p>
@@ -130,6 +180,7 @@ export function AddEventLoanForm({
           name="item_id"
           required
           defaultValue=""
+          suppressHydrationWarning
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand"
         >
           <option value="" disabled>
@@ -141,7 +192,7 @@ export function AddEventLoanForm({
               value={item.id}
               disabled={item.available <= 0}
             >
-              {item.code} — {item.name} (Tersedia: {item.available})
+              {item.code} - {item.name} (Tersedia: {item.available})
             </option>
           ))}
         </select>
@@ -149,6 +200,7 @@ export function AddEventLoanForm({
         <select
           name="employee_id"
           defaultValue=""
+          suppressHydrationWarning
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand"
         >
           <option value="">PIC: Akun Saya (Admin)</option>
@@ -165,6 +217,7 @@ export function AddEventLoanForm({
           min={1}
           defaultValue={1}
           required
+          suppressHydrationWarning
           aria-label="Jumlah barang"
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs tabular-nums text-ink focus:border-brand"
         />
@@ -215,10 +268,21 @@ export function AddEventTransactionForm({ eventId }: { eventId: string }) {
     <form
       ref={formRef}
       action={formAction}
+      suppressHydrationWarning
       className="space-y-3 rounded-xl border border-border bg-bg/50 p-4"
     >
-      <input type="hidden" name="event_id" value={eventId} />
-      <input type="hidden" name="type" value={trxType} />
+      <input
+        type="hidden"
+        name="event_id"
+        value={eventId}
+        suppressHydrationWarning
+      />
+      <input
+        type="hidden"
+        name="type"
+        value={trxType}
+        suppressHydrationWarning
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
@@ -267,6 +331,7 @@ export function AddEventTransactionForm({ eventId }: { eventId: string }) {
           required
           key={trxType}
           defaultValue={categories[0]}
+          suppressHydrationWarning
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs text-ink focus:border-brand"
         >
           {categories.map((cat) => (
@@ -280,6 +345,7 @@ export function AddEventTransactionForm({ eventId }: { eventId: string }) {
           name="description"
           type="text"
           required
+          suppressHydrationWarning
           placeholder={
             trxType === "masuk"
               ? "Contoh: Pelunasan invoice klien"
@@ -293,6 +359,7 @@ export function AddEventTransactionForm({ eventId }: { eventId: string }) {
           type="text"
           inputMode="numeric"
           required
+          suppressHydrationWarning
           placeholder="Nominal (Rp)"
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs tabular-nums text-ink placeholder:text-ink-muted/70 focus:border-brand"
         />
@@ -300,6 +367,7 @@ export function AddEventTransactionForm({ eventId }: { eventId: string }) {
         <input
           name="transaction_date"
           type="date"
+          suppressHydrationWarning
           defaultValue={new Date().toISOString().slice(0, 10)}
           className="min-h-10 rounded-xl border border-border bg-surface px-3 text-xs tabular-nums text-ink focus:border-brand"
         />

@@ -35,7 +35,12 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
   }
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      action={formAction}
+      className="space-y-4"
+      noValidate
+      suppressHydrationWarning
+    >
       {!supabaseReady && (
         <div
           role="status"
@@ -69,6 +74,7 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
           type="text"
           autoComplete="name"
           required
+          suppressHydrationWarning
           placeholder="Nama lengkap sesuai identitas"
           className="min-h-11 w-full rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent"
         />
@@ -87,6 +93,7 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
           type="tel"
           inputMode="tel"
           required
+          suppressHydrationWarning
           placeholder="Contoh: 081234567890"
           className="min-h-11 w-full rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm text-ink tabular-nums placeholder:text-ink-muted/70 focus:border-accent"
         />
@@ -106,6 +113,7 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
           type="email"
           autoComplete="email"
           required
+          suppressHydrationWarning
           placeholder="nama@perusahaan.id"
           className="min-h-11 w-full rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent"
         />
@@ -124,6 +132,7 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
           type="password"
           autoComplete="new-password"
           required
+          suppressHydrationWarning
           minLength={6}
           placeholder="Minimal 6 karakter"
           className="min-h-11 w-full rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent"
@@ -133,6 +142,7 @@ export function RegisterForm({ supabaseReady }: { supabaseReady: boolean }) {
       <button
         type="submit"
         disabled={isPending}
+        suppressHydrationWarning
         className="min-h-11 w-full cursor-pointer rounded-lg bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Mengirim pendaftaran..." : "Daftar sebagai Karyawan"}

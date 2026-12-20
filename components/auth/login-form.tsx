@@ -25,7 +25,12 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
   );
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      action={formAction}
+      className="space-y-4"
+      noValidate
+      suppressHydrationWarning
+    >
       {!supabaseReady && (
         <div
           role="status"
@@ -60,6 +65,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
           type="email"
           autoComplete="email"
           required
+          suppressHydrationWarning
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           aria-invalid={Boolean(state.emailError)}
@@ -94,6 +100,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
             required
+            suppressHydrationWarning
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             aria-invalid={Boolean(state.passwordError)}
@@ -106,6 +113,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
           />
           <button
             type="button"
+            suppressHydrationWarning
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
             className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
@@ -137,6 +145,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
       <button
         type="submit"
         disabled={isPending}
+        suppressHydrationWarning
         className="min-h-11 w-full cursor-pointer rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Memproses..." : "Masuk ke Web Artefax"}

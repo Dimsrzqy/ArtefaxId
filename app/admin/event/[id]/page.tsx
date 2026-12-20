@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   removeEventAssignmentAction,
+  removeEventExternalItemAction,
   updateEventStatusAction,
 } from "@/app/actions/events";
 import { returnLoanAction } from "@/app/actions/loans";
@@ -15,6 +16,18 @@ import {
   AddEventLoanForm,
   AddEventTransactionForm,
 } from "@/components/admin/event-detail-forms";
+import {
+  findConflictingEvent,
+  formatWibClockRange,
+  formatWibTimeRange,
+  getEffectiveEventStatus,
+  isEventFinished,
+  isSameWibDate,
+  type ScheduledEventWindow,
+} from "@/lib/schedule";
+import { syncExpiredEventsStatus } from "@/lib/supabase/events-sync";
+import { splitEventNotesAndExternalItems } from "@/lib/external-items";
+import { fetchExternalItemsByEventIds } from "@/lib/supabase/external-items-db";
 
 interface EventDetail {
   id: string;
@@ -87,9 +100,12 @@ export default async function AdminEventDetailPage({
     );
   }
 
+  await syncExpiredEventsStatus(supabase);
+
   const [
     eventRes,
     assignmentsRes,
+    allAssignmentsRes,
     loansRes,
     transactionsRes,
     employeesRes,
@@ -108,6 +124,18 @@ export default async function AdminEventDetailPage({
       .select("id, employee_id, duty")
       .eq("event_id", id)
       .returns<AssignmentRow[]>(),
+    supabase
+      .from("event_assignments")
+      .select(
+        "employee_id, event_id, events (id, title, location_name, starts_at, ends_at, status)"
+      )
+      .returns<
+        {
+          employee_id: string;
+          event_id: string;
+          events: ScheduledEventWindow | null;
+        }[]
+      >(),
     supabase
       .from("loans")
       .select(
@@ -159,7 +187,16 @@ export default async function AdminEventDetailPage({
     notFound();
   }
 
-  const ev = eventRes.data;
+  const externalItemsMap = await fetchExternalItemsByEventIds(supabase, [
+    { id: eventRes.data.id, notes: eventRes.data.notes },
+  ]);
+  const externalItems = externalItemsMap.get(eventRes.data.id) ?? [];
+
+  const ev = {
+    ...eventRes.data,
+    notes: splitEventNotesAndExternalItems(eventRes.data.notes).cleanNotes,
+    status: getEffectiveEventStatus(eventRes.data),
+  };
   const assignments = assignmentsRes.data ?? [];
   const loans = loansRes.data ?? [];
   const transactions = transactionsRes.data ?? [];
@@ -168,6 +205,41 @@ export default async function AdminEventDetailPage({
     (p) => p.role === "karyawan" && p.status === "aktif"
   );
   const profileMap = new Map(allProfiles.map((p) => [p.id, p]));
+
+  const assignedSet = new Set(assignments.map((a) => a.employee_id));
+  const otherEventsByEmp = new Map<string, ScheduledEventWindow[]>();
+  for (const row of allAssignmentsRes.data ?? []) {
+    if (!row.events || row.event_id === ev.id) continue;
+    const list = otherEventsByEmp.get(row.employee_id) ?? [];
+    list.push(row.events);
+    otherEventsByEmp.set(row.employee_id, list);
+  }
+
+  const employeeAvailability = activeEmployees.map((emp) => {
+    const alreadyAssigned = assignedSet.has(emp.id);
+    const otherEvents = otherEventsByEmp.get(emp.id) ?? [];
+    const conflict = findConflictingEvent(ev, otherEvents);
+    const sameDayOther = !conflict
+      ? otherEvents.find(
+          (other) =>
+            other.status !== "dibatalkan" &&
+            !isEventFinished(other) &&
+            isSameWibDate(ev.starts_at, other.starts_at)
+        )
+      : undefined;
+
+    return {
+      id: emp.id,
+      full_name: emp.full_name,
+      alreadyAssigned,
+      conflictLabel: conflict
+        ? `Bentrok: ${conflict.title} (${formatWibClockRange(conflict.starts_at, conflict.ends_at)})`
+        : null,
+      sameDayNote: sameDayOther
+        ? `Ada jadwal lain ${formatWibClockRange(sameDayOther.starts_at, sameDayOther.ends_at)} (beda jam)`
+        : null,
+    };
+  });
 
   const outByItem = new Map<string, number>();
   for (const l of activeLoansAllRes.data ?? []) {
@@ -223,18 +295,7 @@ export default async function AdminEventDetailPage({
               {ev.clients?.name ? ` • Klien: ${ev.clients.name}` : ""}
             </p>
             <p className="text-xs tabular-nums text-ink-muted">
-              {new Date(ev.starts_at).toLocaleString("id-ID", {
-                dateStyle: "full",
-                timeStyle: "short",
-                timeZone: "Asia/Jakarta",
-              })}{" "}
-              WIB &mdash;{" "}
-              {new Date(ev.ends_at).toLocaleString("id-ID", {
-                dateStyle: "medium",
-                timeStyle: "short",
-                timeZone: "Asia/Jakarta",
-              })}{" "}
-              WIB
+              {formatWibTimeRange(ev.starts_at, ev.ends_at)}
             </p>
           </div>
 
@@ -250,12 +311,22 @@ export default async function AdminEventDetailPage({
               </a>
             )}
 
-            <form action={updateEventStatusAction} className="flex items-center gap-1.5">
-              <input type="hidden" name="event_id" value={ev.id} />
+            <form
+              action={updateEventStatusAction}
+              suppressHydrationWarning
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="hidden"
+                name="event_id"
+                value={ev.id}
+                suppressHydrationWarning
+              />
               <select
                 name="status"
                 defaultValue={ev.status}
                 aria-label="Ubah status event"
+                suppressHydrationWarning
                 className="min-h-10 rounded-xl border border-border bg-bg px-3 text-xs font-medium text-ink focus:border-brand focus:bg-surface"
               >
                 <option value="terjadwal">Terjadwal</option>
@@ -279,7 +350,10 @@ export default async function AdminEventDetailPage({
         >
           {[
             { key: "jadwal", label: `Jadwal & Tim (${assignments.length})` },
-            { key: "barang", label: `Barang Dibawa (${loans.length})` },
+            {
+              key: "barang",
+              label: `Barang Dibawa (${loans.length + externalItems.length})`,
+            },
             { key: "keuangan", label: `Keuangan Event (${transactions.length})` },
           ].map((tab) => {
             const isActive = activeTab === tab.key;
@@ -311,7 +385,17 @@ export default async function AdminEventDetailPage({
             </div>
           )}
 
-          <AddAssignmentForm eventId={ev.id} employees={activeEmployees} />
+          <AddAssignmentForm
+            eventId={ev.id}
+            closedReason={
+              ev.status === "dibatalkan"
+                ? "Event berstatus dibatalkan tidak dapat ditambahkan penugasan baru."
+                : ev.status === "selesai"
+                  ? "Waktu akhir event ini sudah selesai. Kru yang bertugas otomatis sudah bebas untuk event lainnya."
+                  : null
+            }
+            employees={employeeAvailability}
+          />
 
           {assignments.length === 0 ? (
             <StatePanel
@@ -375,11 +459,11 @@ export default async function AdminEventDetailPage({
             employees={activeEmployees}
           />
 
-          {loans.length === 0 ? (
+          {loans.length === 0 && externalItems.length === 0 ? (
             <StatePanel
               variant="empty"
               title="Belum ada barang dibawa untuk event ini"
-              description="Admin atau karyawan (PIC) yang ditugaskan dapat menambahkan barang inventori yang akan dibawa ke event ini."
+              description="Admin atau karyawan (PIC) yang ditugaskan dapat menambahkan barang inventori maupun barang luar inventori untuk event ini."
             />
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
@@ -420,14 +504,34 @@ export default async function AdminEventDetailPage({
                       ) : (
                         <>
                           <StatusBadge tone="warning">Dibawa</StatusBadge>
-                          <form action={returnLoanAction} className="flex items-center gap-1.5">
-                            <input type="hidden" name="loan_id" value={loan.id} />
-                            <input type="hidden" name="item_id" value={loan.item_id} />
-                            <input type="hidden" name="event_id" value={ev.id} />
+                          <form
+                            action={returnLoanAction}
+                            suppressHydrationWarning
+                            className="flex items-center gap-1.5"
+                          >
+                            <input
+                              type="hidden"
+                              name="loan_id"
+                              value={loan.id}
+                              suppressHydrationWarning
+                            />
+                            <input
+                              type="hidden"
+                              name="item_id"
+                              value={loan.item_id}
+                              suppressHydrationWarning
+                            />
+                            <input
+                              type="hidden"
+                              name="event_id"
+                              value={ev.id}
+                              suppressHydrationWarning
+                            />
                             <select
                               name="return_condition"
                               defaultValue="baik"
                               aria-label="Kondisi kembali"
+                              suppressHydrationWarning
                               className="min-h-9 rounded-lg border border-border bg-bg px-2 text-xs text-ink"
                             >
                               <option value="baik">Baik</option>
@@ -446,6 +550,54 @@ export default async function AdminEventDetailPage({
                   </li>
                 );
               })}
+
+              {externalItems.map((ext) => (
+                <li
+                  key={ext.id}
+                  className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-ink">
+                      {ext.name}{" "}
+                      <span className="tabular-nums text-brand">
+                        &times;{ext.qty}
+                      </span>
+                    </p>
+                    {ext.note && (
+                      <p className="text-xs text-ink-muted">{ext.note}</p>
+                    )}
+                  </div>
+                  <ConfirmActionButton
+                    action={removeEventExternalItemAction}
+                    hiddenFields={{
+                      external_item_id: ext.id,
+                      event_id: ev.id,
+                    }}
+                    title="Hapus Barang Tambahan?"
+                    description={`"${ext.name}" akan dihapus dari daftar alat event ini.`}
+                    confirmLabel="Ya, Hapus"
+                    tone="danger"
+                    triggerAriaLabel={`Hapus barang ${ext.name}`}
+                    triggerTitle="Hapus"
+                    triggerClassName="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink hover:bg-danger-bg/60"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 6h18" />
+                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                    </svg>
+                  </ConfirmActionButton>
+                </li>
+              ))}
             </ul>
           )}
         </section>

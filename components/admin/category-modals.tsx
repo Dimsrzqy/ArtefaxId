@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import {
   createCategoryAction,
   updateCategoryAction,
@@ -9,30 +9,120 @@ import {
 
 const initialState: CategoryActionState = {};
 
-export function AddCategoryModal() {
-  const [open, setOpen] = useState(false);
+function AddCategoryDialog({ onClose }: { onClose: () => void }) {
   const [state, formAction, isPending] = useActionState(
     createCategoryAction,
     initialState
   );
-  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (state.success && open) {
-      formRef.current?.reset();
-      const t = window.setTimeout(() => setOpen(false), 700);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.success, open]);
+    if (!state.success) return;
+    const t = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(t);
+  }, [state.success, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Tutup modal tambah kategori"
+        onClick={onClose}
+        className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-category-title"
+        className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-xl"
+      >
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div>
+            <h2 id="add-category-title" className="text-base font-bold text-ink">
+              Tambah Kategori Barang
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Kategori baru akan muncul di pilihan form Inventori.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form action={formAction} className="space-y-4 px-6 py-5">
+          {state.error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger-ink/25 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink"
+            >
+              {state.error}
+            </div>
+          )}
+          {state.success && (
+            <div
+              role="status"
+              className="rounded-xl border border-success-ink/25 bg-success-bg px-3.5 py-2.5 text-xs text-success-ink"
+            >
+              {state.success}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="category-name"
+              className="block text-xs font-semibold text-ink"
+            >
+              Nama Kategori <span className="text-danger-ink">*</span>
+            </label>
+            <input
+              id="category-name"
+              name="name"
+              type="text"
+              required
+              placeholder="Contoh: Kamera & Dokumentasi"
+              className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:bg-surface"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-muted"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+            >
+              {isPending ? "Menyimpan..." : "Simpan"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function AddCategoryModal() {
+  const [open, setOpen] = useState(false);
+  const handleClose = useCallback(() => setOpen(false), []);
 
   return (
     <>
@@ -56,103 +146,127 @@ export function AddCategoryModal() {
         <span>Tambah Kategori</span>
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {open && <AddCategoryDialog onClose={handleClose} />}
+    </>
+  );
+}
+
+function EditCategoryDialog({
+  category,
+  onClose,
+}: {
+  category: { id: string; name: string };
+  onClose: () => void;
+}) {
+  const [state, formAction, isPending] = useActionState(
+    updateCategoryAction,
+    initialState
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!state.success) return;
+    const t = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(t);
+  }, [state.success, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Tutup modal edit kategori"
+        onClick={onClose}
+        className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`edit-cat-title-${category.id}`}
+        className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-xl"
+      >
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div>
+            <h2
+              id={`edit-cat-title-${category.id}`}
+              className="text-base font-bold text-ink"
+            >
+              Edit Kategori
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Nama kategori pada barang inventori terkait akan ikut disesuaikan.
+            </p>
+          </div>
           <button
             type="button"
-            aria-label="Tutup modal tambah kategori"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
-          />
-
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="add-category-title"
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-xl"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
           >
-            <div className="flex items-center justify-between border-b border-border px-6 py-4">
-              <div>
-                <h2
-                  id="add-category-title"
-                  className="text-base font-bold text-ink"
-                >
-                  Tambah Kategori Barang
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Kategori baru akan muncul di pilihan form Inventori.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Tutup"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
-              >
-                &times;
-              </button>
-            </div>
-
-            <form
-              ref={formRef}
-              action={formAction}
-              className="space-y-4 px-6 py-5"
-            >
-              {state.error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-danger-ink/25 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink"
-                >
-                  {state.error}
-                </div>
-              )}
-              {state.success && (
-                <div
-                  role="status"
-                  className="rounded-xl border border-success-ink/25 bg-success-bg px-3.5 py-2.5 text-xs text-success-ink"
-                >
-                  {state.success}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="category-name"
-                  className="block text-xs font-semibold text-ink"
-                >
-                  Nama Kategori <span className="text-danger-ink">*</span>
-                </label>
-                <input
-                  id="category-name"
-                  name="name"
-                  type="text"
-                  required
-                  placeholder="Contoh: Kamera & Dokumentasi"
-                  className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:bg-surface"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-muted"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {isPending ? "Menyimpan..." : "Simpan"}
-                </button>
-              </div>
-            </form>
-          </div>
+            &times;
+          </button>
         </div>
-      )}
-    </>
+
+        <form action={formAction} className="space-y-4 px-6 py-5">
+          <input type="hidden" name="category_id" value={category.id} />
+          <input type="hidden" name="old_name" value={category.name} />
+
+          {state.error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger-ink/25 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink"
+            >
+              {state.error}
+            </div>
+          )}
+          {state.success && (
+            <div
+              role="status"
+              className="rounded-xl border border-success-ink/25 bg-success-bg px-3.5 py-2.5 text-xs text-success-ink"
+            >
+              {state.success}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-ink">
+              Nama Kategori
+            </label>
+            <input
+              name="name"
+              type="text"
+              required
+              defaultValue={category.name}
+              className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink focus:border-brand focus:bg-surface"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-muted"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+            >
+              {isPending ? "Menyimpan..." : "Simpan"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -162,26 +276,7 @@ export function EditCategoryModal({
   category: { id: string; name: string };
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction, isPending] = useActionState(
-    updateCategoryAction,
-    initialState
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
-
-  useEffect(() => {
-    if (state.success && open) {
-      const t = window.setTimeout(() => setOpen(false), 700);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.success, open]);
+  const handleClose = useCallback(() => setOpen(false), []);
 
   return (
     <>
@@ -198,98 +293,7 @@ export function EditCategoryModal({
         </svg>
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Tutup modal edit kategori"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
-          />
-
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`edit-cat-title-${category.id}`}
-            className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-border px-6 py-4">
-              <div>
-                <h2
-                  id={`edit-cat-title-${category.id}`}
-                  className="text-base font-bold text-ink"
-                >
-                  Edit Kategori
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Nama kategori pada barang inventori terkait akan ikut
-                  disesuaikan.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Tutup"
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
-              >
-                &times;
-              </button>
-            </div>
-
-            <form action={formAction} className="space-y-4 px-6 py-5">
-              <input type="hidden" name="category_id" value={category.id} />
-              <input type="hidden" name="old_name" value={category.name} />
-
-              {state.error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-danger-ink/25 bg-danger-bg px-3.5 py-2.5 text-xs text-danger-ink"
-                >
-                  {state.error}
-                </div>
-              )}
-              {state.success && (
-                <div
-                  role="status"
-                  className="rounded-xl border border-success-ink/25 bg-success-bg px-3.5 py-2.5 text-xs text-success-ink"
-                >
-                  {state.success}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-ink">
-                  Nama Kategori
-                </label>
-                <input
-                  name="name"
-                  type="text"
-                  required
-                  defaultValue={category.name}
-                  className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink focus:border-brand focus:bg-surface"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-muted"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {isPending ? "Menyimpan..." : "Simpan"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {open && <EditCategoryDialog category={category} onClose={handleClose} />}
     </>
   );
 }

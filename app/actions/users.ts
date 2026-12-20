@@ -103,6 +103,9 @@ export async function updateOwnProfileAction(
   revalidatePath("/admin");
   revalidatePath("/admin/profil");
   revalidatePath("/admin/users");
+  revalidatePath("/karyawan/job");
+  revalidatePath("/karyawan/barang");
+  revalidatePath("/karyawan/profil");
   return { success: "Profil berhasil diperbarui." };
 }
 

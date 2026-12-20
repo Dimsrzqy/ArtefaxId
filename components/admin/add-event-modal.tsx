@@ -1,74 +1,38 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { createEventAction, type EventActionState } from "@/app/actions/events";
-
-interface EmployeeOption {
-  id: string;
-  full_name: string;
-}
 
 const initialState: EventActionState = {};
 
-export function AddEventModal({
-  employees,
-}: {
-  employees: EmployeeOption[];
-}) {
-  const [open, setOpen] = useState(false);
+function AddEventDialog({ onClose }: { onClose: () => void }) {
   const [state, formAction, isPending] = useActionState(
     createEventAction,
     initialState
   );
-  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (state.success && open) {
-      formRef.current?.reset();
-      const timer = window.setTimeout(() => setOpen(false), 700);
-      return () => window.clearTimeout(timer);
-    }
-  }, [state.success, open]);
+    if (!state.success) return;
+    const timer = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(timer);
+  }, [state.success, onClose]);
 
   return (
-    <>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors duration-150 hover:bg-accent-hover"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          className="h-4 w-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        <span>Tambah Event</span>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Tutup modal tambah event"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
-          />
+        aria-label="Tutup modal tambah event"
+        onClick={onClose}
+        className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
+      />
 
           <div
             role="dialog"
@@ -85,13 +49,13 @@ export function AddEventModal({
                   Tambah Event Baru
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Isi jadwal (WIB), lokasi, sharelok, dan karyawan yang
-                  ditugaskan.
+                  Isi jadwal (WIB), lokasi, dan detail klien. Penugasan karyawan
+                  diatur di menu Penugasan.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={onClose}
                 aria-label="Tutup"
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
               >
@@ -111,7 +75,6 @@ export function AddEventModal({
             </div>
 
             <form
-              ref={formRef}
               action={formAction}
               className="flex-1 space-y-4 overflow-y-auto px-6 py-5"
             >
@@ -185,45 +148,21 @@ export function AddEventModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="event-location"
-                    className="block text-xs font-semibold text-ink"
-                  >
-                    Tempat / Lokasi <span className="text-danger-ink">*</span>
-                  </label>
-                  <input
-                    id="event-location"
-                    name="location_name"
-                    type="text"
-                    required
-                    placeholder="Contoh: Hotel Majapahit, Surabaya"
-                    className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:bg-surface"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="event-pic"
-                    className="block text-xs font-semibold text-ink"
-                  >
-                    PIC Barang (Penanggung Jawab)
-                  </label>
-                  <select
-                    id="event-pic"
-                    name="pic_employee_id"
-                    defaultValue=""
-                    className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink focus:border-brand focus:bg-surface"
-                  >
-                    <option value="">Pilih PIC karyawan</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="event-location"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  Tempat / Lokasi <span className="text-danger-ink">*</span>
+                </label>
+                <input
+                  id="event-location"
+                  name="location_name"
+                  type="text"
+                  required
+                  placeholder="Contoh: Hotel Majapahit, Surabaya"
+                  className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:bg-surface"
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -277,30 +216,6 @@ export function AddEventModal({
                 />
               </div>
 
-              {employees.length > 0 && (
-                <fieldset className="space-y-2">
-                  <legend className="text-xs font-semibold text-ink">
-                    Tugaskan Karyawan Aktif
-                  </legend>
-                  <div className="grid max-h-36 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-border bg-bg/50 p-3 sm:grid-cols-2">
-                    {employees.map((emp) => (
-                      <label
-                        key={emp.id}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-ink hover:bg-surface"
-                      >
-                        <input
-                          type="checkbox"
-                          name="employee_ids"
-                          value={emp.id}
-                          className="h-4 w-4 rounded border-border accent-brand"
-                        />
-                        <span className="truncate">{emp.full_name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label
@@ -326,13 +241,17 @@ export function AddEventModal({
                   >
                     Keterangan Pembayaran
                   </label>
-                  <input
+                  <select
                     id="event-initial-income-note"
                     name="initial_income_note"
-                    type="text"
-                    placeholder="Contoh: DP 50% klien"
-                    className="min-h-11 w-full rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-brand focus:bg-surface"
-                  />
+                    defaultValue=""
+                    className="min-h-11 w-full cursor-pointer rounded-xl border border-border bg-bg/60 px-3.5 text-sm text-ink focus:border-brand focus:bg-surface"
+                  >
+                    <option value="">Pilih keterangan pembayaran</option>
+                    <option value="DP 10%">DP 10%</option>
+                    <option value="DP 50%">DP 50%</option>
+                    <option value="LUNAS">LUNAS</option>
+                  </select>
                 </div>
               </div>
 
@@ -355,7 +274,7 @@ export function AddEventModal({
               <div className="flex items-center justify-end gap-2.5 border-t border-border pt-4">
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={onClose}
                   className="min-h-11 cursor-pointer rounded-xl border border-border bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
                 >
                   Batal
@@ -371,7 +290,36 @@ export function AddEventModal({
             </form>
           </div>
         </div>
-      )}
+  );
+}
+
+export function AddEventModal() {
+  const [open, setOpen] = useState(false);
+  const handleClose = useCallback(() => setOpen(false), []);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors duration-150 hover:bg-accent-hover"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <span>Tambah Event</span>
+      </button>
+
+      {open && <AddEventDialog onClose={handleClose} />}
     </>
   );
 }

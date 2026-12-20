@@ -8,14 +8,12 @@ import {
 
 const initialState: ProfileActionState = {};
 
-export function EditProfileModal({
-  open,
+function EditProfileDialog({
   onClose,
   defaultName,
   defaultWhatsapp,
   email,
 }: {
-  open: boolean;
   onClose: () => void;
   defaultName: string;
   defaultWhatsapp: string;
@@ -27,22 +25,18 @@ export function EditProfileModal({
   );
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (state.success && open) {
-      const t = window.setTimeout(() => onClose(), 700);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.success, open, onClose]);
-
-  if (!open) return null;
+    if (!state.success) return;
+    const t = window.setTimeout(() => onClose(), 500);
+    return () => window.clearTimeout(t);
+  }, [state.success, onClose]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -170,5 +164,29 @@ export function EditProfileModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export function EditProfileModal({
+  open,
+  onClose,
+  defaultName,
+  defaultWhatsapp,
+  email,
+}: {
+  open: boolean;
+  onClose: () => void;
+  defaultName: string;
+  defaultWhatsapp: string;
+  email: string;
+}) {
+  if (!open) return null;
+  return (
+    <EditProfileDialog
+      onClose={onClose}
+      defaultName={defaultName}
+      defaultWhatsapp={defaultWhatsapp}
+      email={email}
+    />
   );
 }

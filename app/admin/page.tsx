@@ -9,6 +9,7 @@ import {
   FinanceChart,
   type FinanceChartTransaction,
 } from "@/components/admin/finance-chart";
+import { syncExpiredEventsStatus } from "@/lib/supabase/events-sync";
 
 interface PendingEmployee {
   id: string;
@@ -53,6 +54,8 @@ export default async function AdminDashboardPage() {
       />
     );
   }
+
+  await syncExpiredEventsStatus(supabase);
 
   const [
     pendingRes,
@@ -414,21 +417,49 @@ export default async function AdminDashboardPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <form action={updateEmployeeStatusAction}>
-                        <input type="hidden" name="employee_id" value={emp.id} />
-                        <input type="hidden" name="status" value="nonaktif" />
+                      <form
+                        action={updateEmployeeStatusAction}
+                        suppressHydrationWarning
+                      >
+                        <input
+                          type="hidden"
+                          name="employee_id"
+                          value={emp.id}
+                          suppressHydrationWarning
+                        />
+                        <input
+                          type="hidden"
+                          name="status"
+                          value="nonaktif"
+                          suppressHydrationWarning
+                        />
                         <button
                           type="submit"
+                          suppressHydrationWarning
                           className="min-h-9 cursor-pointer rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted"
                         >
                           Tolak
                         </button>
                       </form>
-                      <form action={updateEmployeeStatusAction}>
-                        <input type="hidden" name="employee_id" value={emp.id} />
-                        <input type="hidden" name="status" value="aktif" />
+                      <form
+                        action={updateEmployeeStatusAction}
+                        suppressHydrationWarning
+                      >
+                        <input
+                          type="hidden"
+                          name="employee_id"
+                          value={emp.id}
+                          suppressHydrationWarning
+                        />
+                        <input
+                          type="hidden"
+                          name="status"
+                          value="aktif"
+                          suppressHydrationWarning
+                        />
                         <button
                           type="submit"
+                          suppressHydrationWarning
                           className="min-h-9 cursor-pointer rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover"
                         >
                           Setujui
