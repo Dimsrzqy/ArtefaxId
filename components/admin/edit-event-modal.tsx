@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { updateEventAction, type EventActionState } from "@/app/actions/events";
 
 interface EditableEvent {
@@ -24,52 +24,40 @@ function toWibInputValue(iso: string): string {
   return wib.toISOString().slice(0, 16);
 }
 
-export function EditEventModal({ event }: { event: EditableEvent }) {
-  const [open, setOpen] = useState(false);
+function EditEventDialog({
+  event,
+  onClose,
+}: {
+  event: EditableEvent;
+  onClose: () => void;
+}) {
   const [state, formAction, isPending] = useActionState(
     updateEventAction,
     initialState
   );
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (state.success && open) {
-      const t = window.setTimeout(() => setOpen(false), 700);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.success, open]);
+    if (!state.success) return;
+    const t = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(t);
+  }, [state.success, onClose]);
 
   return (
-    <>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Edit event ${event.title}`}
-        title="Edit"
-        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-brand/25 bg-brand/8 text-brand transition-colors duration-150 hover:bg-brand/15"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
-        </svg>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Tutup modal edit event"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
-          />
+        aria-label="Tutup modal edit event"
+        onClick={onClose}
+        className="fixed inset-0 bg-ink/45 backdrop-blur-[1px]"
+      />
 
           <div
             role="dialog"
@@ -92,7 +80,7 @@ export function EditEventModal({ event }: { event: EditableEvent }) {
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={onClose}
                 aria-label="Tutup"
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
@@ -221,7 +209,7 @@ export function EditEventModal({ event }: { event: EditableEvent }) {
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
                 <Link
                   href={`/admin/event/${event.id}`}
-                  onClick={() => setOpen(false)}
+                  onClick={onClose}
                   className="text-xs font-semibold text-brand hover:text-brand-hover"
                 >
                   Kelola Tim, Barang &amp; Keuangan &rarr;
@@ -229,7 +217,7 @@ export function EditEventModal({ event }: { event: EditableEvent }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setOpen(false)}
+                    onClick={onClose}
                     className="min-h-10 cursor-pointer rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-ink hover:bg-surface-muted"
                   >
                     Batal
@@ -246,7 +234,29 @@ export function EditEventModal({ event }: { event: EditableEvent }) {
             </form>
           </div>
         </div>
-      )}
+  );
+}
+
+export function EditEventModal({ event }: { event: EditableEvent }) {
+  const [open, setOpen] = useState(false);
+  const handleClose = useCallback(() => setOpen(false), []);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`Edit event ${event.title}`}
+        title="Edit"
+        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-brand/25 bg-brand/8 text-brand transition-colors duration-150 hover:bg-brand/15"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z" />
+        </svg>
+      </button>
+
+      {open && <EditEventDialog event={event} onClose={handleClose} />}
     </>
   );
 }

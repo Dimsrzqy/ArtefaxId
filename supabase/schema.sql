@@ -171,6 +171,63 @@ create table if not exists public.event_assignments (
   unique (event_id, employee_id)
 );
 
+-- Validasi bentrok jadwal penugasan karyawan (F-06):
+-- Karyawan boleh ditugaskan di beberapa event pada hari yang sama asalkan
+-- jam mulai dan jam selesai tidak beririsan (starts_at < other_ends_at AND ends_at > other_starts_at).
+create or replace function public.validate_event_assignment_schedule()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_start timestamptz;
+  target_end timestamptz;
+  target_status public.event_status;
+  conflict_title text;
+begin
+  select starts_at, ends_at, status
+    into target_start, target_end, target_status
+    from public.events
+    where id = new.event_id;
+
+  if target_start is null then
+    raise exception 'Event tidak ditemukan.';
+  end if;
+
+  if target_status = 'dibatalkan' then
+    raise exception 'Event yang dibatalkan tidak dapat diberi penugasan.';
+  end if;
+
+  if target_status = 'selesai' or target_end <= now() then
+    raise exception 'Waktu akhir event sudah selesai dan tidak dapat diberi penugasan baru.';
+  end if;
+
+  select e.title
+    into conflict_title
+    from public.event_assignments ea
+    join public.events e on e.id = ea.event_id
+    where ea.employee_id = new.employee_id
+      and ea.event_id <> new.event_id
+      and e.status not in ('dibatalkan', 'selesai')
+      and e.ends_at > now()
+      and target_start < e.ends_at
+      and target_end > e.starts_at
+    limit 1;
+
+  if conflict_title is not null then
+    raise exception 'Jadwal karyawan bentrok dengan event "%". Pastikan jam mulai dan selesai tidak beririsan.', conflict_title;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists check_event_assignment_schedule on public.event_assignments;
+create trigger check_event_assignment_schedule
+  before insert or update on public.event_assignments
+  for each row execute function public.validate_event_assignment_schedule();
+
 -- -----------------------------------------------------------------------------
 -- 4. INVENTORI & PEMINJAMAN
 -- -----------------------------------------------------------------------------
@@ -223,6 +280,31 @@ create table if not exists public.loans (
   returned_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+-- Barang tambahan di luar inventori gudang untuk sebuah event (nama barang, jumlah, keterangan tambahan)
+create table if not exists public.event_external_items (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events (id) on delete cascade,
+  name text not null,
+  qty integer not null default 1 check (qty > 0),
+  note text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.event_external_items enable row level security;
+
+drop policy if exists "event_external_items_admin_all" on public.event_external_items;
+create policy "event_external_items_admin_all"
+  on public.event_external_items
+  for all
+  using (public.is_active_admin())
+  with check (public.is_active_admin());
+
+drop policy if exists "event_external_items_assigned_read" on public.event_external_items;
+create policy "event_external_items_assigned_read"
+  on public.event_external_items
+  for select
+  using (public.is_active_user() and public.is_assigned_to_event(event_id));
 
 -- Validasi batas stok saat peminjaman disimpan bersamaan (F-10)
 create or replace function public.validate_loan_stock()

@@ -21,6 +21,7 @@ interface NavItem {
   icon:
     | "dashboard"
     | "event"
+    | "penugasan"
     | "inventori"
     | "kategori"
     | "peminjaman"
@@ -49,6 +50,14 @@ function SidebarIcon({ icon }: { icon: NavItem["icon"] }) {
         <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect width="18" height="18" x="3" y="4" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
+        </svg>
+      );
+    case "penugasan":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <rect width="8" height="4" x="8" y="2" rx="1" />
+          <path d="m9 14 2 2 4-4" />
         </svg>
       );
     case "inventori":
@@ -162,6 +171,7 @@ export function AdminShell({
   const navItems: NavItem[] = [
     { href: "/admin", label: "Dashboard", group: "Operasional", icon: "dashboard" },
     { href: "/admin/event", label: "Event", group: "Operasional", icon: "event" },
+    { href: "/admin/penugasan", label: "Penugasan", group: "Operasional", icon: "penugasan" },
     { href: "/admin/inventori", label: "Inventori", group: "Operasional", icon: "inventori" },
     { href: "/admin/kategori", label: "Kategori", group: "Operasional", icon: "kategori" },
     { href: "/admin/peminjaman", label: "Peminjaman", group: "Operasional", icon: "peminjaman" },

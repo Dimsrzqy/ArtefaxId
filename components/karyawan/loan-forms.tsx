@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useState } from "react";
 import { createLoanAction, type LoanActionState } from "@/app/actions/loans";
 
 export interface AvailableItemOption {
@@ -17,79 +17,46 @@ export interface EventOption {
 
 const initialState: LoanActionState = {};
 
-export function KaryawanBorrowModal({
+function KaryawanBorrowDialog({
   items,
   fixedEventId,
   fixedEventTitle,
   events,
-  buttonLabel = "Catat Barang Dibawa",
-  compact = false,
+  onClose,
 }: {
   items: AvailableItemOption[];
   fixedEventId?: string;
   fixedEventTitle?: string;
   events?: EventOption[];
-  buttonLabel?: string;
-  compact?: boolean;
+  onClose: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [state, formAction, isPending] = useActionState(
     createLoanAction,
     initialState
   );
-  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (state.success && open) {
-      formRef.current?.reset();
-      const timer = window.setTimeout(() => setOpen(false), 600);
-      return () => window.clearTimeout(timer);
-    }
-  }, [state.success, open]);
+    if (!state.success) return;
+    const timer = window.setTimeout(onClose, 500);
+    return () => window.clearTimeout(timer);
+  }, [state.success, onClose]);
 
   return (
-    <>
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className={
-          compact
-            ? "flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-brand/25 bg-brand/8 px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand/15"
-            : "flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover"
-        }
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          className="h-4 w-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        <span>{buttonLabel}</span>
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-          <button
-            type="button"
-            aria-label="Tutup form catat barang"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-ink/45"
-          />
+        aria-label="Tutup form catat barang"
+        onClick={onClose}
+        className="fixed inset-0 bg-ink/45"
+      />
 
           <div
             role="dialog"
@@ -110,14 +77,14 @@ export function KaryawanBorrowModal({
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={onClose}
                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
                 &times;
               </button>
             </div>
 
-            <form ref={formRef} action={formAction} className="space-y-4">
+            <form action={formAction} className="space-y-4">
               {fixedEventId && (
                 <input type="hidden" name="event_id" value={fixedEventId} />
               )}
@@ -213,7 +180,7 @@ export function KaryawanBorrowModal({
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={onClose}
                   className="min-h-11 flex-1 cursor-pointer rounded-xl border border-border bg-surface text-sm font-medium text-ink hover:bg-surface-muted"
                 >
                   Batal
@@ -229,6 +196,65 @@ export function KaryawanBorrowModal({
             </form>
           </div>
         </div>
+  );
+}
+
+export function KaryawanBorrowModal({
+  items,
+  fixedEventId,
+  fixedEventTitle,
+  events,
+  buttonLabel = "Catat Barang Dibawa",
+  compact = false,
+  inline = false,
+}: {
+  items: AvailableItemOption[];
+  fixedEventId?: string;
+  fixedEventTitle?: string;
+  events?: EventOption[];
+  buttonLabel?: string;
+  compact?: boolean;
+  inline?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const handleClose = useCallback(() => setOpen(false), []);
+
+  const buttonClass = compact
+    ? "flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-brand/25 bg-brand/8 px-3.5 text-sm font-semibold text-brand transition-colors hover:bg-brand/15"
+    : inline
+      ? "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors duration-150 hover:bg-accent-hover"
+      : "flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover";
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={buttonClass}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        <span>{buttonLabel}</span>
+      </button>
+
+      {open && (
+        <KaryawanBorrowDialog
+          items={items}
+          fixedEventId={fixedEventId}
+          fixedEventTitle={fixedEventTitle}
+          events={events}
+          onClose={handleClose}
+        />
       )}
     </>
   );

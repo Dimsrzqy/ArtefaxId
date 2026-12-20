@@ -23,7 +23,7 @@ export function AdminProfileForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-4" suppressHydrationWarning>
       {state.error && (
         <div
           role="alert"
@@ -51,6 +51,7 @@ export function AdminProfileForm({
           type="email"
           value={email}
           disabled
+          suppressHydrationWarning
           className="min-h-11 w-full cursor-not-allowed rounded-lg border border-border bg-surface-muted px-3.5 text-sm text-ink-muted"
         />
       </div>
@@ -65,6 +66,7 @@ export function AdminProfileForm({
           type="text"
           required
           defaultValue={defaultName}
+          suppressHydrationWarning
           className="min-h-11 w-full rounded-lg border border-border bg-bg px-3.5 text-sm text-ink focus:border-brand focus:bg-surface"
         />
       </div>
@@ -83,6 +85,7 @@ export function AdminProfileForm({
           inputMode="tel"
           required
           defaultValue={defaultWhatsapp}
+          suppressHydrationWarning
           className="min-h-11 w-full rounded-lg border border-border bg-bg px-3.5 text-sm tabular-nums text-ink focus:border-brand focus:bg-surface"
         />
         <p className="text-xs text-ink-muted">
@@ -93,6 +96,7 @@ export function AdminProfileForm({
       <button
         type="submit"
         disabled={isPending}
+        suppressHydrationWarning
         className="min-h-11 cursor-pointer rounded-lg bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? "Menyimpan..." : "Simpan Perubahan"}

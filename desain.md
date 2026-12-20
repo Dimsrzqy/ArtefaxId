@@ -68,18 +68,18 @@ Aplikasi menggunakan **Light Mode** sebagai standar utama agar teks, nominal keu
 
 ## 5. Struktur Navigasi & Pola Layar
 
-### Tampilan Karyawan (Mobile-First)
-- **Navigasi:** *Floating pill bottom navigation bar* di bagian bawah layar HP dengan 3 menu berikon: **Job Saya**, **Barang Saya**, dan **Profil** (indikator aktif `#00AADE`).
-- **Halaman Job Saya:** Daftar event terurut dari waktu terdekat. Setiap kartu menampilkan judul event, tanggal & jam WIB, tempat, tugas, daftar barang yang dibawa beserta nama PIC, dan tombol **Buka Lokasi** (sharelok). Tombol **Catat Barang Dibawa** hanya tampil untuk karyawan yang ditunjuk sebagai **PIC Barang** pada event tersebut; karyawan non-PIC melihat daftar barang secara *read-only*.
-- **Halaman Barang Saya:**
-  - Tombol utama **Catat Barang Dibawa** berada di bagian atas layar.
-  - Daftar barang yang sedang dibawa menampilkan nama barang, jumlah, tanggal bawa, event terkait (jika ada), serta form **Kembalikan** (pilihan kondisi Baik/Rusak dan catatan).
-- **Halaman Profil:** Informasi akun karyawan dan tombol **Keluar dari Akun** dengan popup konfirmasi.
+### Tampilan Karyawan (Desktop Sidebar & Mobile Drawer Seragam dengan Admin)
+- **Navigasi & Shell:** Menggunakan pola shell yang seragam dengan Panel Admin:
+  - **Desktop (`lg:`):** Sidebar kiri *sticky* (`h-dvh`) dengan pill menu aktif bergradien `#0088BD` → `#0E5176` dalam 2 kelompok (**Operasional:** `Job Saya`, `Barang Saya` dengan badge jumlah barang aktif; **Akun:** `Profil`), dilengkapi Topbar *sticky* berisi breadcrumb di kiri dan pill profil (nama, tanggal WIB, avatar inisial, dropdown **Edit Profil** & **Logout**) di kanan.
+  - **Mobile (`< lg:`):** Topbar ringkas dengan tombol **Menu** yang membuka *slide-out drawer* navigasi lengkap beserta aksi Edit Profil & Logout.
+- **Halaman Job Saya:** Header + 3 kartu ringkasan KPI (**Total Job**, **Job Aktif**, **Sebagai PIC Barang**) dan daftar kartu event terurut dari waktu terdekat (menampilkan judul event, tanggal & jam WIB, tempat, peran, rekan tim, daftar alat inventori maupun luar inventori, tombol **Buka Lokasi**, serta tombol **Catat Barang Dibawa** khusus PIC Barang aktif).
+- **Halaman Barang Saya:** Header + tombol kanan atas **Catat Barang Dibawa** + 3 kartu KPI (**Jenis Barang Dibawa**, **Total Unit Dibawa**, **Event PIC**), diikuti daftar barang yang sedang dibawa beserta form **Kembalikan** (pilihan kondisi Baik/Rusak dan catatan).
+- **Halaman Profil:** Informasi akun karyawan, form pembaruan nama & nomor WhatsApp, serta tombol **Keluar dari Akun** dengan popup konfirmasi.
 
 ### Tampilan Admin (Desktop & Mobile Responsive)
 - **Sidebar & Topbar:**
   - Sidebar desktop bersifat **sticky (`h-dvh`)** agar tidak ikut terscroll bersama konten, dengan pill menu aktif bergradien `#0088BD` → `#0E5176` dalam 4 kelompok:
-    1. **Operasional:** Dashboard, Event, Inventori, Kategori, Peminjaman
+    1. **Operasional:** Dashboard, Event, Penugasan, Inventori, Kategori, Peminjaman
     2. **Tim & Klien:** Karyawan (dengan penanda jumlah pendaftar *Menunggu*), User, Klien
     3. **Keuangan (Khusus Admin):** Keuangan & RAB, Invoice
     4. **Sistem:** Pengaturan WhatsApp
@@ -91,9 +91,10 @@ Aplikasi menggunakan **Light Mode** sebagai standar utama agar teks, nominal keu
   - Layout 2 kolom di bawah grafik: **Event Terdekat (WIB)** di kiri, serta **Pendaftar Karyawan Menunggu** dan **Barang Rusak** di kanan.
 - **Standar Halaman Daftar & Tabel Admin:**
   - Header judul + kartu statistik bergaya sama dengan KPI Dashboard.
-  - Toolbar **Pencarian Data** dan **Filter Status** berbentuk dropdown (`<select>`).
+  - Toolbar **Pencarian Data**, **Filter Status** berbentuk dropdown (`<select>`), serta tombol segmented pill **Tampilan (Tabel / Card)** pada halaman **Event**, **Penugasan**, dan **Inventori**.
   - Tabel dengan kolom header **Aksi** berbasis tombol ikon (*Edit* membuka popup modal; *Hapus / Aktifkan / Nonaktifkan* membuka popup konfirmasi).
   - **Pagination** di footer tabel dengan batas maksimal **15 data per halaman**.
+- **Halaman Penugasan (`/admin/penugasan`):** Menampilkan daftar berbasis **Nama Event** beserta karyawan yang bertugas (1 PIC Barang + Kru) dan **daftar alat yang dibawa** (dari Inventori maupun Barang Luar Inventori beserta keterangan tambahannya tanpa embel-embel tulisan pinjam/sewa), dilengkapi mode tampilan **Tabel / Card**, **tombol WhatsApp** (`wa.me/?text=...`) siap kirim ke grup berisi detail acara, lokasi, tim, dan alat, popup **Show** detail (termasuk tambah/hapus alat & karyawan), serta modal **Tambah Penugasan**.
 - **Halaman Detail Event (`/admin/event/[id]`):** 3 tab dalam satu halaman — **Jadwal & Tim** (penugasan kru & PIC Barang), **Barang Dibawa**, dan **Keuangan Event** (khusus admin).
 
 ### Halaman Publik (Auth)

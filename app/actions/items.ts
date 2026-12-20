@@ -9,6 +9,10 @@ import {
   isValidUuid,
   sanitizeText,
 } from "@/lib/security/validate";
+import {
+  generateNextItemCode,
+  getCategoryCodePrefix,
+} from "@/lib/item-code";
 
 export interface ItemActionState {
   error?: string;
@@ -24,20 +28,13 @@ export async function createItemAction(
     return { error: "Hanya admin aktif yang dapat menambahkan barang." };
   }
 
-  const code = sanitizeText(formData.get("code"), 32).toUpperCase();
   const name = sanitizeText(formData.get("name"), 120);
   const category = sanitizeText(formData.get("category"), 80);
   const totalQty = Number(formData.get("total_qty") ?? "0");
   const condition = String(formData.get("condition") ?? "baik").trim();
 
-  if (!code || !name || !category) {
-    return { error: "Kode, nama barang, dan kategori wajib diisi." };
-  }
-  if (!isSafeItemCode(code)) {
-    return {
-      error:
-        "Kode barang hanya boleh huruf, angka, titik, strip (-), atau underscore (_) sepanjang 2–32 karakter.",
-    };
+  if (!name || !category) {
+    return { error: "Nama barang dan kategori wajib diisi." };
   }
   if (!Number.isFinite(totalQty) || totalQty < 0) {
     return { error: "Jumlah stok tidak valid." };
@@ -49,6 +46,20 @@ export async function createItemAction(
   const supabase = createAdminClient() ?? (await createClient());
   if (!supabase) return { error: "Koneksi database tidak tersedia." };
 
+  const prefix = getCategoryCodePrefix(category);
+  const { data: existingRows } = await supabase
+    .from("items")
+    .select("code")
+    .ilike("code", `${prefix}-%`)
+    .returns<{ code: string }[]>();
+
+  const existingCodes = (existingRows ?? []).map((r) => r.code);
+  const code = generateNextItemCode(category, existingCodes);
+
+  if (!isSafeItemCode(code)) {
+    return { error: "Gagal membuat kode barang otomatis yang valid." };
+  }
+
   const { error } = await supabase.from("items").insert({
     code,
     name,
@@ -59,7 +70,9 @@ export async function createItemAction(
 
   if (error) {
     if (error.code === "23505") {
-      return { error: `Kode barang "${code}" sudah terdaftar.` };
+      return {
+        error: `Kode barang "${code}" baru saja terpakai. Silakan klik Simpan Barang sekali lagi.`,
+      };
     }
     return { error: error.message };
   }
@@ -68,7 +81,9 @@ export async function createItemAction(
   revalidatePath("/admin/inventori");
   revalidatePath("/karyawan/job");
   revalidatePath("/karyawan/barang");
-  return { success: "Barang berhasil ditambahkan ke inventori." };
+  return {
+    success: `Barang berhasil ditambahkan dengan kode ${code}.`,
+  };
 }
 
 export async function updateItemAction(
@@ -102,12 +117,28 @@ export async function updateItemAction(
 
   const { data: existing } = await supabase
     .from("items")
-    .select("total_qty")
+    .select("code, category, total_qty")
     .eq("id", itemId)
-    .single<{ total_qty: number }>();
+    .single<{ code: string; category: string; total_qty: number }>();
 
   if (!existing) {
     return { error: "Barang tidak ditemukan." };
+  }
+
+  let nextCode = existing.code;
+  if (existing.category !== category) {
+    const prefix = getCategoryCodePrefix(category);
+    const { data: existingRows } = await supabase
+      .from("items")
+      .select("code")
+      .ilike("code", `${prefix}-%`)
+      .neq("id", itemId)
+      .returns<{ code: string }[]>();
+
+    nextCode = generateNextItemCode(
+      category,
+      (existingRows ?? []).map((r) => r.code)
+    );
   }
 
   const addedInt = Math.floor(addStock);
@@ -116,6 +147,7 @@ export async function updateItemAction(
   const { error } = await supabase
     .from("items")
     .update({
+      code: nextCode,
       name,
       category,
       condition,
@@ -142,8 +174,8 @@ export async function updateItemAction(
   return {
     success:
       addedInt > 0
-        ? `Barang diperbarui dan stok bertambah +${addedInt}.`
-        : "Data barang berhasil diperbarui.",
+        ? `Barang diperbarui (${nextCode}) dan stok bertambah +${addedInt}.`
+        : `Data barang berhasil diperbarui (${nextCode}).`,
   };
 }
 

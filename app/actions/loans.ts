@@ -77,6 +77,7 @@ export async function createLoanAction(
   }
 
   revalidatePath("/admin");
+  revalidatePath("/admin/penugasan");
   revalidatePath("/admin/inventori");
   revalidatePath("/admin/peminjaman");
   if (eventId) revalidatePath(`/admin/event/${eventId}`);
@@ -135,6 +136,7 @@ export async function returnLoanAction(formData: FormData) {
   }
 
   revalidatePath("/admin");
+  revalidatePath("/admin/penugasan");
   revalidatePath("/admin/inventori");
   revalidatePath("/admin/peminjaman");
   if (eventId) revalidatePath(`/admin/event/${eventId}`);
