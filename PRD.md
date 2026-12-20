@@ -76,9 +76,9 @@ Semua kebutuhan di bawah wajib ada di versi 1, kecuali yang ditandai (usulan).
 | F-08 | Tambah barang | Admin memilih kategori, mengisi nama, jumlah, dan kondisi, sementara **kode barang dibuat otomatis** mengikuti kategori yang dipilih (mis. `Kamera` -> `KAM-001`, `Audio` -> `AUD-001`, termasuk kategori baru yang ditambahkan kemudian). Stok tersedia dihitung otomatis. |
 | F-08a | Tambah stok | Pada barang yang sudah ada, admin membuka popup Edit/Tambah Stok dan mengisi jumlah tambahan. Total dan stok tersedia bertambah, dan penambahan tercatat di riwayat stok (siapa, kapan, berapa). |
 | F-08b | Kelola kategori barang | Admin menambah, mengubah, dan menghapus kategori barang melalui menu **Kategori**; perubahan nama kategori otomatis menyinkronkan data barang terkait. |
-| F-09 | Catat barang dibawa | Karyawan yang ditunjuk sebagai **PIC Barang** pada sebuah event (atau Admin) mencatat barang yang dibawa beserta jumlah dan event terkait. Karyawan non-PIC pada event tersebut hanya melihat daftar barang yang dibawa secara read-only. |
+| F-09 | Catat & checklist alat event | Karyawan yang ditunjuk sebagai **PIC Barang** pada sebuah event (atau Admin) mencatat barang yang dibawa, serta mencentang status **Ready Dibawa** untuk setiap alat inventori maupun luar inventori yang sudah dilist dari menu Penugasan. Karyawan non-PIC hanya melihat daftar dan status alat secara read-only. |
 | F-10 | Batas stok | Jumlah dibawa tidak boleh melebihi stok tersedia, termasuk saat beberapa pengguna menyimpan bersamaan. |
-| F-11 | Barang sudah kembali (dari karyawan) | Di Barang Saya, karyawan menekan Kembalikan, memilih kondisi (baik atau rusak), dan boleh mengisi catatan. Tanggal kembali tercatat otomatis, stok tersedia bertambah, riwayat tetap tersimpan. |
+| F-11 | Barang sudah kembali (wajib centang manual) | Untuk barang **event**, pengembalian wajib dicentang manual oleh **PIC Barang** atau Admin melalui checklist event di halaman Job Saya / Detail Event (memilih kondisi baik atau rusak per item, tidak kembali otomatis saat event selesai). Untuk barang **non-event**, karyawan menekan Kembalikan di Barang Saya. Tanggal kembali tercatat otomatis, stok tersedia bertambah, dan riwayat tetap tersimpan. |
 | F-11a | Pengembalian sebagian (usulan) | Karyawan boleh mengembalikan sebagian jumlah, dan sisanya tetap berstatus dibawa. |
 | F-12 | Barang Saya | Karyawan melihat barang yang sedang dibawanya, dapat mencatat barang dibawa baru, serta menekan Kembalikan di setiap barang. |
 | F-13 | Dashboard | Admin melihat 4 kartu ringkasan (**Total Event**, **Karyawan**, **Barang Dibawa & Rusak**, **Keuntungan**), **Grafik Arus Kas Event** (filter Per Hari, 2 Minggu, Per Bulan, Per Tahun), event terdekat, pendaftar menunggu persetujuan, dan barang rusak. |
@@ -145,9 +145,9 @@ Usulan untuk versi 1 adalah Fonnte dengan nomor khusus kantor. Nomor admin juga 
 | Admin | Karyawan | Daftar karyawan, persetujuan pendaftar baru, edit data, dan nomor WA |
 | Admin | User | Daftar seluruh pengguna, edit role (admin/karyawan) dan status akun |
 | Admin | Klien | Daftar klien dan kontak |
-| Admin | Keuangan & RAB | RAB per event, catat uang masuk event, pengeluaran (gaji karyawan, transportasi, dll.), dan sisa bersih |
-| Admin | Invoice | Daftar invoice, form, catat pembayaran, cetak PDF |
-| Admin | Pengaturan WhatsApp | Status koneksi |
+| Admin | Keuangan & RAB | RAB per event, ringkasan uang masuk event (termasuk DP & Pelunasan digabung per event), pengeluaran, export PDF/Excel, dan sisa bersih |
+| Admin | Pengeluaran | Catat dan kelola pengeluaran per event (total gaji karyawan tanpa per orang, sewa alat, beli perlengkapan, transport, konsumsi, dll.) beserta hapus konfirmasi dan export PDF/Excel |
+| Admin | Invoice | Daftar bukti event otomatis dari setiap event yang dibuat, status pembayaran (Lunas / DP / Belum Bayar), rincian pembayaran masuk, dan tombol cetak bukti event (PDF) |
 | Karyawan | Job Saya | Halaman utama setelah login |
 | Karyawan | Barang Saya | Form catat barang dibawa, daftar barang yang sedang dibawa, tombol Kembalikan dengan pilihan kondisi |
 | Karyawan | Profil | Ganti password |

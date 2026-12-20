@@ -272,6 +272,8 @@ create table if not exists public.loans (
   employee_id uuid not null references public.profiles (id) on delete restrict,
   event_id uuid references public.events (id) on delete set null,
   qty integer not null check (qty > 0),
+  ready_checked_at timestamptz,
+  ready_checked_by uuid references public.profiles (id) on delete set null,
   borrowed_at timestamptz not null default now(),
   planned_return_at timestamptz,
   returned_at timestamptz,
@@ -281,6 +283,9 @@ create table if not exists public.loans (
   created_at timestamptz not null default now()
 );
 
+alter table public.loans add column if not exists ready_checked_at timestamptz;
+alter table public.loans add column if not exists ready_checked_by uuid references public.profiles (id) on delete set null;
+
 -- Barang tambahan di luar inventori gudang untuk sebuah event (nama barang, jumlah, keterangan tambahan)
 create table if not exists public.event_external_items (
   id uuid primary key default gen_random_uuid(),
@@ -288,10 +293,37 @@ create table if not exists public.event_external_items (
   name text not null,
   qty integer not null default 1 check (qty > 0),
   note text,
+  ready_checked_at timestamptz,
+  ready_checked_by uuid references public.profiles (id) on delete set null,
+  returned_at timestamptz,
+  return_condition public.item_condition,
+  returned_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
 
+alter table public.event_external_items add column if not exists ready_checked_at timestamptz;
+alter table public.event_external_items add column if not exists ready_checked_by uuid references public.profiles (id) on delete set null;
+alter table public.event_external_items add column if not exists returned_at timestamptz;
+alter table public.event_external_items add column if not exists return_condition public.item_condition;
+alter table public.event_external_items add column if not exists returned_by uuid references public.profiles (id) on delete set null;
+
 alter table public.event_external_items enable row level security;
+
+create or replace function public.is_event_pic(target_event_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.event_assignments
+    where event_id = target_event_id
+      and employee_id = auth.uid()
+      and upper(coalesce(duty, '')) like '%PIC%'
+  );
+$$;
 
 drop policy if exists "event_external_items_admin_all" on public.event_external_items;
 create policy "event_external_items_admin_all"
@@ -305,6 +337,13 @@ create policy "event_external_items_assigned_read"
   on public.event_external_items
   for select
   using (public.is_active_user() and public.is_assigned_to_event(event_id));
+
+drop policy if exists "event_external_items_pic_update" on public.event_external_items;
+create policy "event_external_items_pic_update"
+  on public.event_external_items
+  for update
+  using (public.is_active_user() and public.is_event_pic(event_id))
+  with check (public.is_active_user() and public.is_event_pic(event_id));
 
 -- Validasi batas stok saat peminjaman disimpan bersamaan (F-10)
 create or replace function public.validate_loan_stock()
@@ -377,7 +416,7 @@ create table if not exists public.budget_lines (
 
 create table if not exists public.event_transactions (
   id uuid primary key default gen_random_uuid(),
-  event_id uuid not null references public.events (id) on delete cascade,
+  event_id uuid references public.events (id) on delete set null,
   type public.transaction_type not null,
   category text not null,
   description text not null,
@@ -386,6 +425,8 @@ create table if not exists public.event_transactions (
   recorded_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now()
 );
+
+alter table public.event_transactions alter column event_id drop not null;
 
 create sequence if not exists public.invoice_number_seq start 1;
 
@@ -537,13 +578,13 @@ create policy "stock_logs_admin_all"
   using (public.is_active_admin())
   with check (public.is_active_admin());
 
--- LOANS (Karyawan catat sendiri & kembalikan miliknya sendiri)
+-- LOANS (Karyawan catat sendiri & kembalikan miliknya sendiri, serta PIC event boleh checklist)
 drop policy if exists "loans_select_own_or_admin" on public.loans;
 create policy "loans_select_own_or_admin"
   on public.loans for select
   using (
     public.is_active_admin()
-    or (public.is_active_user() and employee_id = auth.uid())
+    or (public.is_active_user() and (employee_id = auth.uid() or (event_id is not null and public.is_assigned_to_event(event_id))))
   );
 
 drop policy if exists "loans_insert_own_or_admin" on public.loans;
@@ -559,11 +600,11 @@ create policy "loans_update_own_return_or_admin"
   on public.loans for update
   using (
     public.is_active_admin()
-    or (public.is_active_user() and employee_id = auth.uid())
+    or (public.is_active_user() and (employee_id = auth.uid() or (event_id is not null and public.is_event_pic(event_id))))
   )
   with check (
     public.is_active_admin()
-    or (public.is_active_user() and employee_id = auth.uid())
+    or (public.is_active_user() and (employee_id = auth.uid() or (event_id is not null and public.is_event_pic(event_id))))
   );
 
 -- KEUANGAN & KLIEN (KHUSUS ADMIN - F-25)

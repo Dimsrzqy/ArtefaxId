@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { loginAction, type AuthActionState } from "@/app/actions/auth";
+import { ForgotPasswordDialog } from "@/components/auth/forgot-password-modal";
 
 const initialState: AuthActionState = {};
 
@@ -10,6 +11,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const [state, formAction, isPending] = useActionState(
     async (prevState: AuthActionState, formData: FormData) => {
@@ -25,6 +27,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
   );
 
   return (
+    <>
     <form
       action={formAction}
       className="space-y-4"
@@ -69,7 +72,7 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           aria-invalid={Boolean(state.emailError)}
-          placeholder="nama@perusahaan.id"
+          placeholder="nama@gmail.com"
           className={`min-h-11 w-full rounded-xl border bg-bg/60 px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:bg-surface ${
             state.emailError
               ? "border-danger-ink focus:border-danger-ink"
@@ -87,12 +90,21 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
       </div>
 
       <div className="space-y-1.5">
-        <label
-          htmlFor="password"
-          className="block text-xs font-semibold text-ink"
-        >
-          Password
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="password"
+            className="block text-xs font-semibold text-ink"
+          >
+            Password
+          </label>
+          <button
+            type="button"
+            onClick={() => setForgotOpen(true)}
+            className="cursor-pointer text-xs font-semibold text-brand hover:text-brand-hover hover:underline"
+          >
+            Lupa password?
+          </button>
+        </div>
         <div className="relative">
           <input
             id="password"
@@ -161,5 +173,13 @@ export function LoginForm({ supabaseReady }: { supabaseReady: boolean }) {
         </Link>
       </div>
     </form>
+
+    {forgotOpen && (
+      <ForgotPasswordDialog
+        defaultEmail={email}
+        onClose={() => setForgotOpen(false)}
+      />
+    )}
+    </>
   );
 }

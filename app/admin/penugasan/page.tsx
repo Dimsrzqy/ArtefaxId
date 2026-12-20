@@ -35,6 +35,7 @@ import {
 import { syncExpiredEventsStatus } from "@/lib/supabase/events-sync";
 import { splitEventNotesAndExternalItems } from "@/lib/external-items";
 import { fetchExternalItemsByEventIds } from "@/lib/supabase/external-items-db";
+import { fetchChecklistSnapshotsByEventIds } from "@/lib/supabase/checklist-db";
 
 interface EventWithClient extends ScheduledEventWindow {
   shareloc_url: string | null;
@@ -64,6 +65,7 @@ interface LoanWithItemRow {
   event_id: string | null;
   qty: number;
   returned_at: string | null;
+  return_condition: "baik" | "rusak" | null;
   items: { code: string; name: string } | null;
 }
 
@@ -131,7 +133,9 @@ export default async function AdminPenugasanPage({
         .returns<ItemRow[]>(),
       supabase
         .from("loans")
-        .select("id, item_id, event_id, qty, returned_at, items (code, name)")
+        .select(
+          "id, item_id, event_id, qty, returned_at, return_condition, items (code, name)"
+        )
         .order("borrowed_at", { ascending: true })
         .returns<LoanWithItemRow[]>(),
     ]);
@@ -151,10 +155,11 @@ export default async function AdminPenugasanPage({
   }
 
   const rawEvents = eventsRes.data ?? [];
-  const externalByEvent = await fetchExternalItemsByEventIds(
-    supabase,
-    rawEvents.map((e) => ({ id: e.id, notes: e.notes }))
-  );
+  const eventNoteInputs = rawEvents.map((e) => ({ id: e.id, notes: e.notes }));
+  const [externalByEvent, checklistByEvent] = await Promise.all([
+    fetchExternalItemsByEventIds(supabase, eventNoteInputs),
+    fetchChecklistSnapshotsByEventIds(supabase, eventNoteInputs),
+  ]);
 
   const allEvents = rawEvents.map((ev) => ({
     ...ev,
@@ -175,13 +180,17 @@ export default async function AdminPenugasanPage({
       );
     }
     if (loan.event_id) {
+      const snap = checklistByEvent.get(loan.event_id);
       const list = loansByEvent.get(loan.event_id) ?? [];
       list.push({
         loan_id: loan.id,
+        item_id: loan.item_id,
         code: loan.items?.code ?? "-",
         name: loan.items?.name ?? "Barang",
         qty: loan.qty,
+        ready: Boolean(snap?.readyLoanIds.has(loan.id)),
         returned: Boolean(loan.returned_at),
+        return_condition: loan.return_condition,
       });
       loansByEvent.set(loan.event_id, list);
     }
@@ -286,14 +295,21 @@ export default async function AdminPenugasanPage({
     .map((ev) => {
       const teamMembers = teamByEvent.get(ev.id) ?? [];
       const inventoryEquipment = loansByEvent.get(ev.id) ?? [];
+      const snap = checklistByEvent.get(ev.id);
       const externalEquipment: AssignmentExternalEquipment[] = (
         externalByEvent.get(ev.id) ?? []
-      ).map((item) => ({
-        id: item.id,
-        name: item.name,
-        qty: item.qty,
-        note: item.note,
-      }));
+      ).map((item) => {
+        const ret = snap?.returnedExternalMap.get(item.id);
+        return {
+          id: item.id,
+          name: item.name,
+          qty: item.qty,
+          note: item.note,
+          ready: Boolean(snap?.readyExternalIds.has(item.id)),
+          returned: Boolean(ret),
+          return_condition: ret?.condition ?? null,
+        };
+      });
       return {
         event: ev,
         teamMembers,
@@ -555,37 +571,40 @@ export default async function AdminPenugasanPage({
                             </div>
                           )}
 
-                          {totalEquip > 0 && (
-                            <div className="border-t border-border pt-2">
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                                Alat Dibawa ({totalEquip})
-                              </p>
-                              <ul className="mt-1 space-y-0.5 text-xs text-ink">
-                                {inventoryEquipment.map((item) => (
-                                  <li key={item.loan_id} className="truncate">
-                                    &bull; {item.name}{" "}
-                                    <span className="font-semibold tabular-nums text-brand">
-                                      &times;{item.qty}
-                                    </span>
-                                  </li>
-                                ))}
-                                {externalEquipment.map((item) => (
-                                  <li key={item.id} className="truncate">
-                                    &bull; {item.name}{" "}
-                                    <span className="font-semibold tabular-nums text-brand">
-                                      &times;{item.qty}
-                                    </span>
-                                    {item.note && (
-                                      <span className="text-ink-muted">
-                                        {" "}
-                                        ({item.note})
-                                      </span>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
+                          {totalEquip > 0 && (() => {
+                            const readyCnt =
+                              inventoryEquipment.filter((i) => i.ready || i.returned).length +
+                              externalEquipment.filter((i) => i.ready || i.returned).length;
+                            const returnedCnt =
+                              inventoryEquipment.filter((i) => i.returned).length +
+                              externalEquipment.filter((i) => i.returned).length;
+                            const pendingReturn = ev.status === "selesai" && returnedCnt < totalEquip;
+                            return (
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border pt-2">
+                                <p className="text-[11px] font-semibold text-ink-muted">
+                                  Alat Dibawa:{" "}
+                                  <span className="tabular-nums text-ink">
+                                    {totalEquip} item
+                                  </span>
+                                </p>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                    pendingReturn
+                                      ? "bg-danger-bg text-danger-ink"
+                                      : returnedCnt === totalEquip
+                                        ? "bg-success-bg text-success-ink"
+                                        : "bg-warning-bg text-warning-ink"
+                                  }`}
+                                >
+                                  {returnedCnt === totalEquip
+                                    ? `Kembali ${returnedCnt}/${totalEquip}`
+                                    : pendingReturn
+                                      ? `Belum kembali ${totalEquip - returnedCnt}`
+                                      : `Siap ${readyCnt}/${totalEquip}`}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -781,30 +800,40 @@ export default async function AdminPenugasanPage({
                           )}
                         </div>
 
-                        {totalEquip > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-                            <span className="font-semibold text-ink">
-                              Alat:
-                            </span>
-                            {inventoryEquipment.map((item) => (
-                              <span
-                                key={item.loan_id}
-                                className="rounded-md border border-border bg-bg/60 px-2 py-0.5 tabular-nums text-ink"
-                              >
-                                {item.name} &times;{item.qty}
+                        {totalEquip > 0 && (() => {
+                          const readyCnt =
+                            inventoryEquipment.filter((i) => i.ready || i.returned).length +
+                            externalEquipment.filter((i) => i.ready || i.returned).length;
+                          const returnedCnt =
+                            inventoryEquipment.filter((i) => i.returned).length +
+                            externalEquipment.filter((i) => i.returned).length;
+                          const pendingReturn = ev.status === "selesai" && returnedCnt < totalEquip;
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                              <span className="font-semibold text-ink">
+                                Alat:
                               </span>
-                            ))}
-                            {externalEquipment.map((item) => (
-                              <span
-                                key={item.id}
-                                className="rounded-md border border-border bg-bg/60 px-2 py-0.5 tabular-nums text-ink"
-                              >
-                                {item.name} &times;{item.qty}
-                                {item.note ? ` • ${item.note}` : ""}
+                              <span className="tabular-nums">
+                                {totalEquip} item
                               </span>
-                            ))}
-                          </div>
-                        )}
+                              <span
+                                className={`rounded-full px-2 py-0.5 font-semibold tabular-nums ${
+                                  pendingReturn
+                                    ? "bg-danger-bg text-danger-ink"
+                                    : returnedCnt === totalEquip
+                                      ? "bg-success-bg text-success-ink"
+                                      : "bg-warning-bg text-warning-ink"
+                                }`}
+                              >
+                                {returnedCnt === totalEquip
+                                  ? `Kembali ${returnedCnt}/${totalEquip}`
+                                  : pendingReturn
+                                    ? `Belum kembali ${totalEquip - returnedCnt}`
+                                    : `Siap ${readyCnt}/${totalEquip}`}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex items-center gap-2 lg:justify-end">

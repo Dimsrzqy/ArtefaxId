@@ -26,7 +26,7 @@ Aplikasi menggunakan **Light Mode** sebagai standar utama agar teks, nominal keu
 | Garis / Border | `#E2E8F0` | Pembatas kartu, input, dan sel tabel (`1px solid`) |
 | Teks Utama | `#0F172A` | Judul, isi utama, nominal penting |
 | Teks Sekunder | `#64748B` | Label, metadata waktu/tempat, teks bantu |
-| Primary (Aksen CTA) | `#00AADE` | Tombol aksi utama (Simpan, Setujui, Buat Event) & indikator fokus; teks `#07131F` (kontras 6.96:1, lulus WCAG AA) |
+| Primary (Aksen CTA) | `#007BA7` | Tombol aksi utama (Simpan, Setujui, Buat Event) & indikator fokus; teks `#FFFFFF` (kontras >= 4.7:1, lulus WCAG AA) |
 | Secondary (Brand) | `#0E5176` | Sidebar/navigasi aktif, tombol sekunder tegas, elemen identitas; teks `#FFFFFF` (kontras 8.55:1) |
 | Tertiary (Highlight) | `#E18929` | Penanda perhatian, ikon antrean/persetujuan |
 
@@ -81,8 +81,7 @@ Aplikasi menggunakan **Light Mode** sebagai standar utama agar teks, nominal keu
   - Sidebar desktop bersifat **sticky (`h-dvh`)** agar tidak ikut terscroll bersama konten, dengan pill menu aktif bergradien `#0088BD` → `#0E5176` dalam 4 kelompok:
     1. **Operasional:** Dashboard, Event, Penugasan, Inventori, Kategori, Peminjaman
     2. **Tim & Klien:** Karyawan (dengan penanda jumlah pendaftar *Menunggu*), User, Klien
-    3. **Keuangan (Khusus Admin):** Keuangan & RAB, Invoice
-    4. **Sistem:** Pengaturan WhatsApp
+    3. **Keuangan (Khusus Admin):** Keuangan & RAB, Pengeluaran, Invoice
   - Topbar desktop menampilkan **breadcrumb** dinamis di kiri, tombol notifikasi berangka merah untuk antrean persetujuan, dan tombol profil berbentuk pill (nama, tanggal WIB, avatar inisial) di kanan dengan dropdown **Edit Profil** (membuka popup modal) dan **Logout** (membuka popup konfirmasi).
 - **Dashboard Admin:**
   - Banner sambutan bergradien `#0077A8` → `#0E5176` dengan tanggal & jam WIB.
