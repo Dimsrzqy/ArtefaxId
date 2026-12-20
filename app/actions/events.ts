@@ -19,6 +19,8 @@ import {
 } from "@/lib/schedule";
 import { syncExpiredEventsStatus } from "@/lib/supabase/events-sync";
 import {
+  extractChecklistFallback,
+  mergeChecklistMarker,
   mergeEventNotesAndExternalItems,
   splitEventNotesAndExternalItems,
 } from "@/lib/external-items";
@@ -340,9 +342,10 @@ export async function updateEventAction(
   const { fallbackItems } = splitEventNotesAndExternalItems(
     existingEventRow?.notes
   );
-  const preservedNotes = mergeEventNotesAndExternalItems(
-    notes || null,
-    fallbackItems
+  const existingCheck = extractChecklistFallback(existingEventRow?.notes);
+  const preservedNotes = mergeChecklistMarker(
+    mergeEventNotesAndExternalItems(notes || null, fallbackItems),
+    existingCheck
   );
 
   const { error } = await supabase
@@ -755,6 +758,11 @@ export async function removeAllEventAssignmentsAction(formData: FormData) {
     .delete()
     .eq("event_id", eventId)
     .is("returned_at", null);
+  await supabase
+    .from("loans")
+    .update({ event_id: null })
+    .eq("event_id", eventId)
+    .not("returned_at", "is", null);
   await supabase.from("event_external_items").delete().eq("event_id", eventId);
 
   const { data: ev } = await supabase
@@ -763,10 +771,8 @@ export async function removeAllEventAssignmentsAction(formData: FormData) {
     .eq("id", eventId)
     .maybeSingle<{ notes: string | null }>();
   if (ev?.notes) {
-    const { cleanNotes, fallbackItems } = splitEventNotesAndExternalItems(
-      ev.notes
-    );
-    if (fallbackItems.length > 0) {
+    const { cleanNotes } = splitEventNotesAndExternalItems(ev.notes);
+    if (cleanNotes !== ev.notes) {
       await supabase
         .from("events")
         .update({
@@ -886,7 +892,6 @@ export async function addEventTransactionAction(
   const transactionDate = String(formData.get("transaction_date") ?? "").trim();
 
   if (
-    !eventId ||
     (type !== "masuk" && type !== "keluar") ||
     !category ||
     !description ||
@@ -897,11 +902,19 @@ export async function addEventTransactionAction(
     };
   }
 
+  if (type === "masuk" && !isValidUuid(eventId)) {
+    return { error: "Pilih event yang valid untuk transaksi uang masuk." };
+  }
+
+  if (eventId && !isValidUuid(eventId)) {
+    return { error: "Event yang dipilih tidak valid." };
+  }
+
   const supabase = createAdminClient() ?? (await createClient());
   if (!supabase) return { error: "Koneksi database tidak tersedia." };
 
   const { error } = await supabase.from("event_transactions").insert({
-    event_id: eventId,
+    event_id: eventId || null,
     type,
     category,
     description,
@@ -911,16 +924,48 @@ export async function addEventTransactionAction(
   });
 
   if (error) {
+    if (error.code === "23502" && error.message.includes("event_id")) {
+      return {
+        error:
+          "Pengeluaran tanpa event memerlukan update skema database: jalankan `alter table public.event_transactions alter column event_id drop not null;` di Supabase SQL Editor.",
+      };
+    }
     return { error: error.message };
   }
 
   revalidatePath("/admin");
   revalidatePath("/admin/keuangan");
-  revalidatePath(`/admin/event/${eventId}`);
+  revalidatePath("/admin/pengeluaran");
+  if (isValidUuid(eventId)) {
+    revalidatePath(`/admin/event/${eventId}`);
+  }
   return {
     success:
       type === "masuk"
         ? "Uang masuk event berhasil dicatat."
         : "Pengeluaran event berhasil dicatat.",
   };
+}
+
+export async function deleteEventTransactionAction(formData: FormData) {
+  const { user, profile } = await getCurrentSession();
+  if (!user || !profile || profile.role !== "admin" || profile.status !== "aktif") {
+    return;
+  }
+
+  const transactionId = String(formData.get("transaction_id") ?? "").trim();
+  const eventId = String(formData.get("event_id") ?? "").trim();
+  if (!isValidUuid(transactionId)) return;
+
+  const supabase = createAdminClient() ?? (await createClient());
+  if (!supabase) return;
+
+  await supabase.from("event_transactions").delete().eq("id", transactionId);
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/keuangan");
+  revalidatePath("/admin/pengeluaran");
+  if (isValidUuid(eventId)) {
+    revalidatePath(`/admin/event/${eventId}`);
+  }
 }

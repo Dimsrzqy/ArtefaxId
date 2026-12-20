@@ -5,8 +5,17 @@ import { StatePanel } from "@/components/ui/state-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AdminPageHero } from "@/components/admin/page-hero";
 import { KaryawanBorrowModal } from "@/components/karyawan/loan-forms";
+import type { EventChecklistItem } from "@/components/karyawan/event-equipment-checklist";
+import {
+  EventEquipmentModal,
+  EventEquipmentSummary,
+} from "@/components/karyawan/event-equipment-modal";
 import { formatWibTimeRange, getEffectiveEventStatus } from "@/lib/schedule";
 import { fetchExternalItemsByEventIds } from "@/lib/supabase/external-items-db";
+import {
+  fetchChecklistSnapshotsByEventIds,
+  type EventChecklistSnapshot,
+} from "@/lib/supabase/checklist-db";
 import type { ExternalEventItem } from "@/lib/external-items";
 
 interface AssignmentEventRow {
@@ -38,7 +47,9 @@ interface EventLoanRow {
   event_id: string | null;
   employee_id: string;
   qty: number;
-  items: { name: string } | null;
+  returned_at: string | null;
+  return_condition: "baik" | "rusak" | null;
+  items: { code: string; name: string } | null;
 }
 
 interface EventPicRow {
@@ -118,18 +129,25 @@ export default async function KaryawanJobPage() {
 
   let eventLoansAll: EventLoanRow[] = [];
   let externalByEvent = new Map<string, ExternalEventItem[]>();
+  let checklistByEvent = new Map<string, EventChecklistSnapshot>();
   const picMap = new Map<string, string>();
   const teamNamesByEvent = new Map<string, string[]>();
   let profileMap = new Map<string, string>();
 
   if (assignedEventIds.length > 0) {
-    const [loansRes, allAssignmentsRes, profilesRes, extMap] =
+    const eventNoteInputs = assignedEvents.map((r) => ({
+      id: r.events!.id,
+      notes: r.events!.notes,
+    }));
+    const [loansRes, allAssignmentsRes, profilesRes, extMap, checkMap] =
       await Promise.all([
         reader
           .from("loans")
-          .select("id, item_id, event_id, employee_id, qty, items (name)")
+          .select(
+            "id, item_id, event_id, employee_id, qty, returned_at, return_condition, items (code, name)"
+          )
           .in("event_id", assignedEventIds)
-          .is("returned_at", null)
+          .order("borrowed_at", { ascending: true })
           .returns<EventLoanRow[]>(),
         reader
           .from("event_assignments")
@@ -140,17 +158,13 @@ export default async function KaryawanJobPage() {
           .from("profiles")
           .select("id, full_name")
           .returns<{ id: string; full_name: string }[]>(),
-        fetchExternalItemsByEventIds(
-          reader,
-          assignedEvents.map((r) => ({
-            id: r.events!.id,
-            notes: r.events!.notes,
-          }))
-        ),
+        fetchExternalItemsByEventIds(reader, eventNoteInputs),
+        fetchChecklistSnapshotsByEventIds(reader, eventNoteInputs),
       ]);
 
     eventLoansAll = loansRes.data ?? [];
     externalByEvent = extMap;
+    checklistByEvent = checkMap;
     profileMap = new Map(
       (profilesRes.data ?? []).map((p) => [p.id, p.full_name])
     );
@@ -169,21 +183,73 @@ export default async function KaryawanJobPage() {
     }
   }
 
-  const activeJobsCount = assignedEvents.filter((row) => {
-    const st = getEffectiveEventStatus(row.events!);
-    return st === "terjadwal" || st === "berlangsung";
-  }).length;
+  const preparedEvents = assignedEvents
+    .map((row) => {
+      const ev = row.events!;
+      const effectiveStatus = getEffectiveEventStatus(ev);
+      const isPic = Boolean(row.duty && row.duty.toUpperCase().includes("PIC"));
+      const eventLoans = eventLoansAll.filter((l) => l.event_id === ev.id);
+      const eventExternals = externalByEvent.get(ev.id) ?? [];
+      const checkSnap = checklistByEvent.get(ev.id);
 
-  const picJobsCount = assignedEvents.filter(
-    (row) => row.duty && row.duty.toUpperCase().includes("PIC")
+      const checklistItems: EventChecklistItem[] = [
+        ...eventLoans.map((l) => ({
+          targetType: "loan" as const,
+          targetId: l.id,
+          itemId: l.item_id,
+          code: l.items?.code ?? null,
+          name: l.items?.name ?? "Barang",
+          qty: l.qty,
+          note: null,
+          ready: Boolean(checkSnap?.readyLoanIds.has(l.id)),
+          returned: Boolean(l.returned_at),
+          returnCondition: l.return_condition,
+        })),
+        ...eventExternals.map((ext) => {
+          const ret = checkSnap?.returnedExternalMap.get(ext.id);
+          return {
+            targetType: "external" as const,
+            targetId: ext.id,
+            code: null,
+            name: ext.name,
+            qty: ext.qty,
+            note: ext.note,
+            ready: Boolean(checkSnap?.readyExternalIds.has(ext.id)),
+            returned: Boolean(ret),
+            returnCondition: ret?.condition ?? null,
+          };
+        }),
+      ];
+
+      const hasUnreturnedItems = checklistItems.some((item) => !item.returned);
+      const shouldShow =
+        effectiveStatus !== "selesai" || (isPic && hasUnreturnedItems);
+
+      return {
+        row,
+        ev,
+        effectiveStatus,
+        isPic,
+        checklistItems,
+        shouldShow,
+      };
+    })
+    .filter((entry) => entry.shouldShow);
+
+  const activeJobsCount = preparedEvents.filter(
+    (entry) =>
+      entry.effectiveStatus === "terjadwal" ||
+      entry.effectiveStatus === "berlangsung"
   ).length;
+
+  const picJobsCount = preparedEvents.filter((entry) => entry.isPic).length;
 
   return (
     <div className="space-y-6">
       <AdminPageHero
         section="Operasional"
         title="Job Saya"
-        description="Daftar event yang ditugaskan kepada kamu beserta jadwal WIB, lokasi sharelok, rekan tim, dan daftar alat."
+        description="Daftar event aktif yang ditugaskan kepada kamu beserta jadwal WIB, lokasi sharelok, rekan tim, dan daftar alat."
         icon={
           <svg
             viewBox="0 0 24 24"
@@ -201,8 +267,8 @@ export default async function KaryawanJobPage() {
         stats={[
           {
             label: "Total Job",
-            value: assignedEvents.length,
-            hint: "Seluruh penugasan kamu",
+            value: preparedEvents.length,
+            hint: "Event yang tampil saat ini",
             tone: "brand",
           },
           {
@@ -220,185 +286,227 @@ export default async function KaryawanJobPage() {
         ]}
       />
 
-      {assignedEvents.length === 0 ? (
+      {preparedEvents.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-6 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
           <StatePanel
             variant="empty"
-            title="Belum ada penugasan event"
+            title="Belum ada penugasan event aktif"
             description="Jika admin menugaskan kamu ke sebuah event, jadwal, rekan tim, dan link lokasi akan tampil di sini."
           />
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {assignedEvents.map((row) => {
-            const ev = row.events!;
-            const effectiveStatus = getEffectiveEventStatus(ev);
-            const isPic = Boolean(
-              row.duty && row.duty.toUpperCase().includes("PIC")
-            );
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {preparedEvents.map(
+            ({ row, ev, effectiveStatus, isPic, checklistItems }) => {
             const picName = picMap.get(ev.id);
             const teamNames = teamNamesByEvent.get(ev.id) ?? [];
-            const eventLoans = eventLoansAll.filter(
-              (l) => l.event_id === ev.id
-            );
-            const eventExternals = externalByEvent.get(ev.id) ?? [];
+
+            const startDateObj = new Date(ev.starts_at);
+            const dayNum = startDateObj.toLocaleDateString("id-ID", {
+              day: "2-digit",
+              timeZone: "Asia/Jakarta",
+            });
+            const monthShort = startDateObj
+              .toLocaleDateString("id-ID", {
+                month: "short",
+                timeZone: "Asia/Jakarta",
+              })
+              .toUpperCase();
 
             return (
               <li
                 key={row.id}
-                className="flex flex-col justify-between space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] transition-colors duration-150 hover:border-brand/30"
+                id={`event-${ev.id}`}
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_4px_16px_rgba(15,23,42,0.05)] transition-all duration-150 hover:border-brand/35 hover:shadow-[0_8px_22px_rgba(14,81,118,0.09)]"
               >
-                <div className="space-y-3.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <h2 className="text-base font-bold text-ink">
-                        {ev.title}
-                      </h2>
+                <div>
+                  <div className="flex items-start gap-3 border-b border-border bg-gradient-to-br from-[#F0F7FB] via-[#F7FBFE] to-[#FFFFFF] p-4">
+                    <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-brand/20 bg-surface text-brand shadow-xs">
+                      <span className="text-base leading-none font-bold tabular-nums">
+                        {dayNum}
+                      </span>
+                      <span className="mt-0.5 text-[10px] font-semibold tracking-wider text-ink-muted">
+                        {monthShort}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="truncate text-base font-bold text-ink">
+                          {ev.title}
+                        </h2>
+                        <StatusBadge
+                          tone={
+                            effectiveStatus === "dibatalkan"
+                              ? "danger"
+                              : effectiveStatus === "selesai" ||
+                                  effectiveStatus === "berlangsung"
+                                ? "success"
+                                : "warning"
+                          }
+                        >
+                          {effectiveStatus}
+                        </StatusBadge>
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isPic ? (
                           <StatusBadge tone="success">
-                            Kamu PIC Barang Event Ini
+                            PIC Barang Event
                           </StatusBadge>
                         ) : (
-                          <span className="inline-flex items-center rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs font-medium text-ink">
-                            Peran: {row.duty || "Kru"}
+                          <span className="inline-flex items-center rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                            {row.duty || "Kru"}
                           </span>
                         )}
                       </div>
                     </div>
-                    <StatusBadge
-                      tone={
-                        effectiveStatus === "dibatalkan"
-                          ? "danger"
-                          : effectiveStatus === "selesai" ||
-                              effectiveStatus === "berlangsung"
-                            ? "success"
-                            : "warning"
-                      }
-                    >
-                      {effectiveStatus}
-                    </StatusBadge>
                   </div>
 
-                  <dl className="space-y-1.5 rounded-xl border border-border bg-bg/50 p-3.5 text-xs text-ink-muted">
-                    <div>
-                      <dt className="inline font-semibold text-ink">
-                        Waktu:{" "}
-                      </dt>
-                      <dd className="inline tabular-nums">
-                        {formatWibTimeRange(ev.starts_at, ev.ends_at)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="inline font-semibold text-ink">
-                        Tempat:{" "}
-                      </dt>
-                      <dd className="inline">{ev.location_name}</dd>
-                    </div>
-                    {picName && !isPic && (
-                      <div>
-                        <dt className="inline font-semibold text-ink">
-                          PIC Barang:{" "}
-                        </dt>
-                        <dd className="inline">{picName}</dd>
+                  <div className="space-y-4 p-4">
+                    <dl className="space-y-2.5 text-xs">
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-muted">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="h-3.5 w-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">
+                            Jadwal (WIB)
+                          </dt>
+                          <dd className="font-semibold tabular-nums text-ink">
+                            {formatWibTimeRange(ev.starts_at, ev.ends_at)}
+                          </dd>
+                        </div>
                       </div>
-                    )}
-                    {teamNames.length > 0 && (
-                      <div>
-                        <dt className="inline font-semibold text-ink">
-                          Tim ({teamNames.length} orang):{" "}
-                        </dt>
-                        <dd className="inline">{teamNames.join(", ")}</dd>
-                      </div>
-                    )}
-                  </dl>
 
-                  <div className="rounded-xl border border-border bg-bg/40 px-3.5 py-3 text-xs">
-                    <p className="font-semibold text-ink">
-                      Alat yang dibawa untuk event ini:
-                    </p>
-                    {eventLoans.length === 0 && eventExternals.length === 0 ? (
-                      <p className="mt-1 text-ink-muted">
-                        Belum ada alat yang dicatat untuk event ini.
-                      </p>
-                    ) : (
-                      <ul className="mt-1.5 space-y-1 text-ink-muted">
-                        {eventLoans.map((l) => (
-                          <li
-                            key={l.id}
-                            className="flex items-center justify-between gap-2"
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-muted">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="h-3.5 w-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           >
-                            <span>
-                              &bull; {l.items?.name ?? "Barang"}{" "}
-                              <strong className="font-semibold tabular-nums text-ink">
-                                (&times;{l.qty})
-                              </strong>
-                            </span>
-                            <span className="text-[11px]">
-                              PIC: {profileMap.get(l.employee_id) ?? "Tim"}
-                            </span>
-                          </li>
-                        ))}
-                        {eventExternals.map((ext) => (
-                          <li
-                            key={ext.id}
-                            className="flex items-center justify-between gap-2"
+                            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                            <circle cx="12" cy="10" r="3" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">
+                            Tempat
+                          </dt>
+                          <dd className="font-semibold text-ink">
+                            {ev.location_name}
+                          </dd>
+                        </div>
+                      </div>
+
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-muted">
+                          <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            className="h-3.5 w-3.5"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
                           >
-                            <span>
-                              &bull; {ext.name}{" "}
-                              <strong className="font-semibold tabular-nums text-ink">
-                                (&times;{ext.qty})
-                              </strong>
-                            </span>
-                            {ext.note && (
-                              <span className="text-[11px] font-medium text-ink">
-                                {ext.note}
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                          </svg>
+                        </span>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-medium text-ink-muted">
+                            Tim ({teamNames.length} orang)
+                            {picName && !isPic ? ` • PIC: ${picName}` : ""}
+                          </dt>
+                          <dd className="mt-0.5 flex flex-wrap gap-1">
+                            {teamNames.map((memberName, idx) => (
+                              <span
+                                key={`${ev.id}-m-${idx}`}
+                                className="rounded-md border border-border bg-bg px-2 py-0.5 text-[11px] font-medium text-ink"
+                              >
+                                {memberName}
                               </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                            ))}
+                          </dd>
+                        </div>
+                      </div>
+                    </dl>
+
+                    <EventEquipmentSummary
+                      eventStatus={effectiveStatus}
+                      items={checklistItems}
+                    />
                   </div>
                 </div>
 
-                {(ev.shareloc_url ||
-                  (isPic &&
-                    effectiveStatus !== "dibatalkan" &&
-                    effectiveStatus !== "selesai")) && (
-                  <div
-                    className={`grid grid-cols-1 gap-2 border-t border-border pt-3 ${
-                      ev.shareloc_url &&
+                <div className="grid grid-cols-1 gap-2 border-t border-border bg-bg/40 p-4">
+                  {ev.shareloc_url && (
+                    <a
+                      href={ev.shareloc_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink shadow-xs transition-colors duration-150 hover:bg-accent-hover"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        className="h-4 w-4 shrink-0"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                        <circle cx="12" cy="10" r="3" />
+                      </svg>
+                      <span>Buka Lokasi di Peta</span>
+                    </a>
+                  )}
+                  <EventEquipmentModal
+                    eventId={ev.id}
+                    eventTitle={ev.title}
+                    eventStatus={effectiveStatus}
+                    items={checklistItems}
+                    canCheck={isPic && effectiveStatus !== "dibatalkan"}
+                    showReturnControls={effectiveStatus !== "dibatalkan"}
+                    buttonLabel="Detail & Checklist Barang"
+                    extraFooterAction={
                       isPic &&
                       effectiveStatus !== "dibatalkan" &&
-                      effectiveStatus !== "selesai"
-                        ? "sm:grid-cols-2"
-                        : ""
-                    }`}
-                  >
-                    {ev.shareloc_url && (
-                      <a
-                        href={ev.shareloc_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex min-h-11 w-full items-center justify-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors duration-150 hover:bg-accent-hover"
-                      >
-                        Buka Lokasi di Peta
-                      </a>
-                    )}
-                    {isPic &&
-                      effectiveStatus !== "dibatalkan" &&
-                      effectiveStatus !== "selesai" && (
+                      effectiveStatus !== "selesai" ? (
                         <KaryawanBorrowModal
                           items={availableItems}
                           fixedEventId={ev.id}
                           fixedEventTitle={ev.title}
-                          buttonLabel="Catat Barang Dibawa"
+                          buttonLabel="Tambah Barang"
                           compact
                         />
-                      )}
-                  </div>
-                )}
+                      ) : null
+                    }
+                  />
+                </div>
               </li>
             );
           })}

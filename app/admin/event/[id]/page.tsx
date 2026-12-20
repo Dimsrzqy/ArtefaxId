@@ -7,7 +7,6 @@ import {
   removeEventExternalItemAction,
   updateEventStatusAction,
 } from "@/app/actions/events";
-import { returnLoanAction } from "@/app/actions/loans";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StatePanel } from "@/components/ui/state-panel";
 import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
@@ -28,6 +27,11 @@ import {
 import { syncExpiredEventsStatus } from "@/lib/supabase/events-sync";
 import { splitEventNotesAndExternalItems } from "@/lib/external-items";
 import { fetchExternalItemsByEventIds } from "@/lib/supabase/external-items-db";
+import { fetchChecklistSnapshotsByEventIds } from "@/lib/supabase/checklist-db";
+import {
+  EventEquipmentChecklist,
+  type EventChecklistItem,
+} from "@/components/karyawan/event-equipment-checklist";
 
 interface EventDetail {
   id: string;
@@ -187,10 +191,15 @@ export default async function AdminEventDetailPage({
     notFound();
   }
 
-  const externalItemsMap = await fetchExternalItemsByEventIds(supabase, [
+  const eventNoteInputs = [
     { id: eventRes.data.id, notes: eventRes.data.notes },
+  ];
+  const [externalItemsMap, checklistMap] = await Promise.all([
+    fetchExternalItemsByEventIds(supabase, eventNoteInputs),
+    fetchChecklistSnapshotsByEventIds(supabase, eventNoteInputs),
   ]);
   const externalItems = externalItemsMap.get(eventRes.data.id) ?? [];
+  const checklistSnap = checklistMap.get(eventRes.data.id);
 
   const ev = {
     ...eventRes.data,
@@ -465,141 +474,107 @@ export default async function AdminEventDetailPage({
               title="Belum ada barang dibawa untuk event ini"
               description="Admin atau karyawan (PIC) yang ditugaskan dapat menambahkan barang inventori maupun barang luar inventori untuk event ini."
             />
-          ) : (
-            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-              {loans.map((loan) => {
-                const pic = profileMap.get(loan.employee_id);
-                const isReturned = Boolean(loan.returned_at);
-                return (
-                  <li
-                    key={loan.id}
-                    className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
-                  >
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-ink">
-                        {loan.items?.name ?? "Barang"}{" "}
-                        <span className="tabular-nums text-brand">
-                          &times;{loan.qty}
-                        </span>
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        Kode: {loan.items?.code ?? "-"} &bull; PIC:{" "}
-                        {pic?.full_name ?? "Tim"}
-                      </p>
-                    </div>
+          ) : (() => {
+            const checklistItems: EventChecklistItem[] = [
+              ...loans.map((loan) => ({
+                targetType: "loan" as const,
+                targetId: loan.id,
+                itemId: loan.item_id,
+                code: loan.items?.code ?? null,
+                name: loan.items?.name ?? "Barang",
+                qty: loan.qty,
+                note: null,
+                ready: Boolean(checklistSnap?.readyLoanIds.has(loan.id)),
+                returned: Boolean(loan.returned_at),
+                returnCondition: loan.return_condition,
+              })),
+              ...externalItems.map((ext) => {
+                const ret = checklistSnap?.returnedExternalMap.get(ext.id);
+                return {
+                  targetType: "external" as const,
+                  targetId: ext.id,
+                  code: null,
+                  name: ext.name,
+                  qty: ext.qty,
+                  note: ext.note,
+                  ready: Boolean(checklistSnap?.readyExternalIds.has(ext.id)),
+                  returned: Boolean(ret),
+                  returnCondition: ret?.condition ?? null,
+                };
+              }),
+            ];
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isReturned ? (
-                        <StatusBadge
-                          tone={
-                            loan.return_condition === "rusak"
-                              ? "danger"
-                              : "success"
-                          }
+            return (
+              <div className="space-y-4">
+                <EventEquipmentChecklist
+                  eventId={ev.id}
+                  eventStatus={ev.status}
+                  items={checklistItems}
+                  canCheck={false}
+                  showReturnControls={false}
+                />
+
+                {externalItems.length > 0 && (
+                  <details className="rounded-xl border border-border bg-bg/40 px-4 py-2.5 text-xs">
+                    <summary className="cursor-pointer font-semibold text-ink-muted hover:text-ink">
+                      Hapus Barang Luar Inventori ({externalItems.length})
+                    </summary>
+                    <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+                      {externalItems.map((ext) => (
+                        <li
+                          key={ext.id}
+                          className="flex flex-col justify-between gap-3 px-4 py-3 sm:flex-row sm:items-center"
                         >
-                          Kembali (
-                          {loan.return_condition === "rusak" ? "Rusak" : "Baik"}
-                          )
-                        </StatusBadge>
-                      ) : (
-                        <>
-                          <StatusBadge tone="warning">Dibawa</StatusBadge>
-                          <form
-                            action={returnLoanAction}
-                            suppressHydrationWarning
-                            className="flex items-center gap-1.5"
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-semibold text-ink">
+                              {ext.name}{" "}
+                              <span className="tabular-nums text-brand">
+                                &times;{ext.qty}
+                              </span>
+                            </p>
+                            {ext.note && (
+                              <p className="text-xs text-ink-muted">
+                                {ext.note}
+                              </p>
+                            )}
+                          </div>
+                          <ConfirmActionButton
+                            action={removeEventExternalItemAction}
+                            hiddenFields={{
+                              external_item_id: ext.id,
+                              event_id: ev.id,
+                            }}
+                            title="Hapus Barang Tambahan?"
+                            description={`"${ext.name}" akan dihapus dari daftar alat event ini.`}
+                            confirmLabel="Ya, Hapus"
+                            tone="danger"
+                            triggerAriaLabel={`Hapus barang ${ext.name}`}
+                            triggerTitle="Hapus"
+                            triggerClassName="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink hover:bg-danger-bg/60"
                           >
-                            <input
-                              type="hidden"
-                              name="loan_id"
-                              value={loan.id}
-                              suppressHydrationWarning
-                            />
-                            <input
-                              type="hidden"
-                              name="item_id"
-                              value={loan.item_id}
-                              suppressHydrationWarning
-                            />
-                            <input
-                              type="hidden"
-                              name="event_id"
-                              value={ev.id}
-                              suppressHydrationWarning
-                            />
-                            <select
-                              name="return_condition"
-                              defaultValue="baik"
-                              aria-label="Kondisi kembali"
-                              suppressHydrationWarning
-                              className="min-h-9 rounded-lg border border-border bg-bg px-2 text-xs text-ink"
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="h-4 w-4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
                             >
-                              <option value="baik">Baik</option>
-                              <option value="rusak">Rusak</option>
-                            </select>
-                            <button
-                              type="submit"
-                              className="min-h-9 cursor-pointer rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-ink hover:bg-surface-muted"
-                            >
-                              Tandai Kembali
-                            </button>
-                          </form>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-
-              {externalItems.map((ext) => (
-                <li
-                  key={ext.id}
-                  className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
-                >
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-semibold text-ink">
-                      {ext.name}{" "}
-                      <span className="tabular-nums text-brand">
-                        &times;{ext.qty}
-                      </span>
-                    </p>
-                    {ext.note && (
-                      <p className="text-xs text-ink-muted">{ext.note}</p>
-                    )}
-                  </div>
-                  <ConfirmActionButton
-                    action={removeEventExternalItemAction}
-                    hiddenFields={{
-                      external_item_id: ext.id,
-                      event_id: ev.id,
-                    }}
-                    title="Hapus Barang Tambahan?"
-                    description={`"${ext.name}" akan dihapus dari daftar alat event ini.`}
-                    confirmLabel="Ya, Hapus"
-                    tone="danger"
-                    triggerAriaLabel={`Hapus barang ${ext.name}`}
-                    triggerTitle="Hapus"
-                    triggerClassName="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink hover:bg-danger-bg/60"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="h-4 w-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M3 6h18" />
-                      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                    </svg>
-                  </ConfirmActionButton>
-                </li>
-              ))}
-            </ul>
-          )}
+                              <path d="M3 6h18" />
+                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                            </svg>
+                          </ConfirmActionButton>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            );
+          })()}
         </section>
       )}
 

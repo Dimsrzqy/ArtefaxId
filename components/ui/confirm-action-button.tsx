@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 
 interface ConfirmActionButtonProps {
   action: (formData: FormData) => Promise<void> | void;
@@ -33,6 +34,7 @@ export function ConfirmActionButton({
 }: ConfirmActionButtonProps) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
 
   useEffect(() => {
     if (!open) return;
@@ -53,6 +55,7 @@ export function ConfirmActionButton({
     startTransition(async () => {
       await action(formData);
       setOpen(false);
+      router.refresh();
     });
   };
 

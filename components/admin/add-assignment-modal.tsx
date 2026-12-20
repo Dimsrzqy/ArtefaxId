@@ -638,8 +638,9 @@ function AddAssignmentDialog({
                   Daftar Alat yang Akan Dibawa
                 </p>
                 <p className="text-[11px] text-ink-muted">
-                  Pilih dari inventori gudang atau tambahkan barang luar
-                  inventori beserta keterangan.
+                  Pilih dari inventori atau barang luar inventori. Daftar ini
+                  otomatis menjadi checklist ready &amp; wajib centang kembali
+                  PIC Barang.
                 </p>
               </div>
 

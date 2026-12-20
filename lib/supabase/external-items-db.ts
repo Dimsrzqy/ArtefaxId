@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  extractChecklistFallback,
+  mergeChecklistMarker,
   mergeEventNotesAndExternalItems,
   splitEventNotesAndExternalItems,
   type ExternalEventItem,
@@ -103,7 +105,11 @@ export async function insertExternalItemsForEvent(
     })),
   ];
 
-  const merged = mergeEventNotesAndExternalItems(cleanNotes, appended);
+  const existingCheck = extractChecklistFallback(ev.notes);
+  const merged = mergeChecklistMarker(
+    mergeEventNotesAndExternalItems(cleanNotes, appended),
+    existingCheck
+  );
   const { error: updateErr } = await supabase
     .from("events")
     .update({ notes: merged, updated_at: new Date().toISOString() })
@@ -139,7 +145,15 @@ export async function deleteExternalItemFromEvent(
       );
       const remaining = fallbackItems.filter((i) => i.id !== externalItemId);
       if (remaining.length !== fallbackItems.length) {
-        const merged = mergeEventNotesAndExternalItems(cleanNotes, remaining);
+        const existingCheck = extractChecklistFallback(ev.notes);
+        delete existingCheck.returnedExternal[externalItemId];
+        existingCheck.readyExternalIds = existingCheck.readyExternalIds.filter(
+          (id) => id !== externalItemId
+        );
+        const merged = mergeChecklistMarker(
+          mergeEventNotesAndExternalItems(cleanNotes, remaining),
+          existingCheck
+        );
         await supabase
           .from("events")
           .update({ notes: merged, updated_at: new Date().toISOString() })

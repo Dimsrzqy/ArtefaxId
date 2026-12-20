@@ -12,6 +12,10 @@ import {
 import { createLoanAction, type LoanActionState } from "@/app/actions/loans";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
+  EventEquipmentChecklist,
+  type EventChecklistItem,
+} from "@/components/karyawan/event-equipment-checklist";
+import {
   buildEventAssignmentWhatsappUrl,
   formatWibTimeRange,
   type WhatsappEquipmentLine,
@@ -29,10 +33,13 @@ export interface AssignmentTeamMember {
 
 export interface AssignmentInventoryEquipment {
   loan_id: string;
+  item_id?: string;
   code: string;
   name: string;
   qty: number;
+  ready?: boolean;
   returned: boolean;
+  return_condition?: "baik" | "rusak" | null;
 }
 
 export interface AssignmentExternalEquipment {
@@ -40,6 +47,9 @@ export interface AssignmentExternalEquipment {
   name: string;
   qty: number;
   note: string | null;
+  ready?: boolean;
+  returned?: boolean;
+  return_condition?: "baik" | "rusak" | null;
 }
 
 export interface EventAssignmentDetailData {
@@ -136,6 +146,32 @@ function AssignmentDetailDialog({
 
   const totalEquipmentCount =
     inventoryEquipment.length + externalEquipment.length;
+
+  const checklistItems: EventChecklistItem[] = [
+    ...inventoryEquipment.map((item) => ({
+      targetType: "loan" as const,
+      targetId: item.loan_id,
+      itemId: item.item_id,
+      code: item.code,
+      name: item.name,
+      qty: item.qty,
+      note: null,
+      ready: Boolean(item.ready),
+      returned: item.returned,
+      returnCondition: item.return_condition ?? null,
+    })),
+    ...externalEquipment.map((item) => ({
+      targetType: "external" as const,
+      targetId: item.id,
+      code: null,
+      name: item.name,
+      qty: item.qty,
+      note: item.note,
+      ready: Boolean(item.ready),
+      returned: Boolean(item.returned),
+      returnCondition: item.return_condition ?? null,
+    })),
+  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -502,112 +538,130 @@ function AssignmentDetailDialog({
                 Belum ada alat yang dicatat untuk event ini.
               </p>
             ) : (
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-                {inventoryEquipment.map((item) => (
-                  <li
-                    key={item.loan_id}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="mr-1.5 rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-brand">
-                        {item.code}
-                      </span>
-                      <span className="font-semibold text-ink">
-                        {item.name}
-                      </span>{" "}
-                      <span className="font-semibold tabular-nums text-brand">
-                        &times;{item.qty}
-                      </span>
-                      {item.returned && (
-                        <span className="ml-2 rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-semibold text-success-ink">
-                          Kembali
-                        </span>
-                      )}
-                    </div>
-                    {!item.returned && (
-                      <form action={removeEventLoanAction}>
-                        <input
-                          type="hidden"
-                          name="loan_id"
-                          value={item.loan_id}
-                        />
-                        <input type="hidden" name="event_id" value={event.id} />
-                        <button
-                          type="submit"
-                          aria-label={`Hapus alat ${item.name}`}
-                          title="Hapus dari daftar alat"
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink transition-colors hover:bg-danger-bg/60"
-                        >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            className="h-3.5 w-3.5"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M3 6h18" />
-                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                          </svg>
-                        </button>
-                      </form>
-                    )}
-                  </li>
-                ))}
+              <div className="space-y-3">
+                <EventEquipmentChecklist
+                  eventId={event.id}
+                  eventStatus={event.status}
+                  items={checklistItems}
+                  canCheck={false}
+                  showReturnControls={false}
+                />
 
-                {externalEquipment.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-semibold text-ink">
-                        {item.name}
-                      </span>{" "}
-                      <span className="font-semibold tabular-nums text-brand">
-                        &times;{item.qty}
-                      </span>
-                      {item.note && (
-                        <span className="ml-1.5 font-medium text-ink-muted">
-                          &bull; {item.note}
-                        </span>
-                      )}
-                    </div>
-                    <form action={removeEventExternalItemAction}>
-                      <input
-                        type="hidden"
-                        name="external_item_id"
-                        value={item.id}
-                      />
-                      <input type="hidden" name="event_id" value={event.id} />
-                      <button
-                        type="submit"
-                        aria-label={`Hapus barang ${item.name}`}
-                        title="Hapus dari daftar alat"
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink transition-colors hover:bg-danger-bg/60"
+                <details className="rounded-xl border border-border bg-bg/40 px-3.5 py-2 text-xs">
+                  <summary className="cursor-pointer font-semibold text-ink-muted hover:text-ink">
+                    Kelola / Hapus Alat dari Daftar
+                  </summary>
+                  <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+                    {inventoryEquipment.map((item) => (
+                      <li
+                        key={item.loan_id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                       >
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          className="h-3.5 w-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M3 6h18" />
-                          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                        </svg>
-                      </button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
+                        <div className="min-w-0">
+                          <span className="mr-1.5 rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-brand">
+                            {item.code}
+                          </span>
+                          <span className="font-semibold text-ink">
+                            {item.name}
+                          </span>{" "}
+                          <span className="font-semibold tabular-nums text-brand">
+                            &times;{item.qty}
+                          </span>
+                        </div>
+                        {!item.returned && (
+                          <form action={removeEventLoanAction}>
+                            <input
+                              type="hidden"
+                              name="loan_id"
+                              value={item.loan_id}
+                            />
+                            <input
+                              type="hidden"
+                              name="event_id"
+                              value={event.id}
+                            />
+                            <button
+                              type="submit"
+                              aria-label={`Hapus alat ${item.name}`}
+                              title="Hapus dari daftar alat"
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink transition-colors hover:bg-danger-bg/60"
+                            >
+                              <svg
+                                aria-hidden="true"
+                                viewBox="0 0 24 24"
+                                className="h-3.5 w-3.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              >
+                                <path d="M3 6h18" />
+                                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                              </svg>
+                            </button>
+                          </form>
+                        )}
+                      </li>
+                    ))}
+
+                    {externalEquipment.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold text-ink">
+                            {item.name}
+                          </span>{" "}
+                          <span className="font-semibold tabular-nums text-brand">
+                            &times;{item.qty}
+                          </span>
+                          {item.note && (
+                            <span className="ml-1.5 font-medium text-ink-muted">
+                              &bull; {item.note}
+                            </span>
+                          )}
+                        </div>
+                        <form action={removeEventExternalItemAction}>
+                          <input
+                            type="hidden"
+                            name="external_item_id"
+                            value={item.id}
+                          />
+                          <input
+                            type="hidden"
+                            name="event_id"
+                            value={event.id}
+                          />
+                          <button
+                            type="submit"
+                            aria-label={`Hapus barang ${item.name}`}
+                            title="Hapus dari daftar alat"
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-danger-ink/25 bg-surface text-danger-ink transition-colors hover:bg-danger-bg/60"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="h-3.5 w-3.5"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                            </svg>
+                          </button>
+                        </form>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </div>
             )}
           </div>
         </div>
